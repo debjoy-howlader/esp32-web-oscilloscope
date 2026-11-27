@@ -1,5 +1,13 @@
 # Changelog
 
+## Website (2026-11-28), no new release
+
+Changes to the published site only: the scope, the firmware (1.5.1) and the release zip (1.11.0) are unchanged, so the version stays 1.11.0 and the service-worker cache name is unchanged (the site refreshes itself on the next visit).
+
+### Added
+- **Search and sharing metadata** on every page: a title that names the project, a description, a canonical link and Open Graph / Twitter tags (a preview image when a link is shared); structured data (schema.org SoftwareApplication) and `sitemap.xml` for search engines.
+- **Visit counter** (GoatCounter, no cookies, no personal data stored) on the home page only, with click counters on Open the scope, Install the firmware (top button and installer button) and Download. It loads only on the official site's own address (`debjoy-howlader.github.io`): never from the zip, a file, localhost, or a copy or fork published elsewhere. Privacy notice in the home page footer and in the README. The scope and the documents have no counter.
+
 ## 1.11.0 (2026-11-28), firmware 1.5.1 (unchanged)
 
 Published as a website: https://debjoy-howlader.github.io/esp32-web-oscilloscope/ (repository `debjoy-howlader/esp32-web-oscilloscope`, MIT licence).

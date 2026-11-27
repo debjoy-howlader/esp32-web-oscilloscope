@@ -3,9 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ESP32 Scope — a browser oscilloscope for the ESP32</title>
-<meta name="description" content="Turn a classic ESP32 DevKit into a four-channel oscilloscope that runs in your browser: triggering, measurements, math channels, FFT, equivalent-time sampling and a signal generator. Free and open source.">
+<title>ESP32 Web Oscilloscope: a free oscilloscope in your browser</title>
+<meta name="description" content="Turn a classic ESP32 into a four-channel oscilloscope in your browser: triggers, measurements, FFT, math channels and a signal generator. Free and open source.">
+<meta name="google-site-verification" content="GRWlOrN12InIMCfNLJLN8iE5GBeVaF_lHXh-MWxgSiU">
+<link rel="canonical" href="https://debjoy-howlader.github.io/esp32-web-oscilloscope/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ESP32 Web Oscilloscope">
+<meta property="og:title" content="ESP32 Web Oscilloscope: a free oscilloscope in your browser">
+<meta property="og:description" content="Turn a classic ESP32 into a four-channel oscilloscope in your browser: triggers, measurements, FFT, math channels and a signal generator. Free and open source.">
+<meta property="og:url" content="https://debjoy-howlader.github.io/esp32-web-oscilloscope/">
+<meta property="og:image" content="https://debjoy-howlader.github.io/esp32-web-oscilloscope/img/shot-1.jpg">
+<meta property="og:image:width" content="1400">
+<meta property="og:image:height" content="820">
+<meta property="og:image:alt" content="The ESP32 web oscilloscope showing a capacitor charging and discharging, with its control panel on the right.">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#141414">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "ESP32 Web Oscilloscope", "url": "https://debjoy-howlader.github.io/esp32-web-oscilloscope/", "description": "Turn a classic ESP32 into a four-channel oscilloscope in your browser: triggers, measurements, FFT, math channels and a signal generator. Free and open source.", "applicationCategory": "DeveloperApplication", "operatingSystem": "Any computer with a Chromium-based browser (Web Serial)", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "license": "https://github.com/debjoy-howlader/esp32-web-oscilloscope/blob/main/LICENSE", "image": "https://debjoy-howlader.github.io/esp32-web-oscilloscope/img/shot-1.jpg", "author": {"@type": "Person", "name": "Debjoy Howlader"}}</script>
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -28,9 +41,9 @@
     <h1>An oscilloscope for the <span class="red">ESP32</span>, in your browser</h1>
     <p class="lead">Turn a classic ESP32 DevKit into a four-channel scope with triggering, measurements, math channels, an FFT, equivalent-time sampling and a signal generator. Flash the board from this page, plug it in, press Connect. Nothing else to install.</p>
     <div class="cta">
-      <a class="btn primary" href="scope.html">Open the scope</a>
-      <a class="btn" href="#install">Install the firmware</a>
-      <a class="btn" href="https://github.com/debjoy-howlader/esp32-web-oscilloscope/releases/latest/download/esp32-scope.zip">Download <small>(zip, for a local copy)</small></a>
+      <a class="btn primary" href="scope.html" data-goatcounter-click="open-scope" data-goatcounter-title="Open the scope">Open the scope</a>
+      <a class="btn" href="#install" data-goatcounter-click="install-firmware-hero" data-goatcounter-title="Install the firmware (top button)">Install the firmware</a>
+      <a class="btn" href="https://github.com/debjoy-howlader/esp32-web-oscilloscope/releases/latest/download/esp32-scope.zip" data-goatcounter-click="download-zip" data-goatcounter-title="Download the zip">Download <small>(zip, for a local copy)</small></a>
     </div>
     <p class="shotcap" style="margin-top:14px">No board yet? Open the scope and choose Source → <b>Demo</b>: a simulated ESP32 measuring an RC circuit.</p>
   </div>
@@ -110,7 +123,7 @@
 <div class="flashbox">
   <div class="row">
     <esp-web-install-button manifest="flash/manifest.json">
-      <button slot="activate" class="btn primary" type="button">Connect and install</button>
+      <button slot="activate" class="btn primary" type="button" data-goatcounter-click="install-firmware-connect" data-goatcounter-title="Connect and install (installer button)">Connect and install</button>
       <span slot="unsupported">Your browser cannot reach USB ports. Use Chrome or Edge on a computer.</span>
       <span slot="not-allowed">The installer only works on the published site or from your own computer, not inside another page.</span>
     </esp-web-install-button>
@@ -138,12 +151,21 @@
 <footer class="foot">
   <span>ESP32 Scope · free and open source under the <a href="https://github.com/debjoy-howlader/esp32-web-oscilloscope/blob/main/LICENSE">MIT license</a></span>
   <span><a href="https://github.com/debjoy-howlader/esp32-web-oscilloscope">Source code</a> · <a href="https://github.com/debjoy-howlader/esp32-web-oscilloscope/issues">Report a problem</a> · <a href="tests.html">Self-test</a></span>
+  <span style="flex-basis:100%">Privacy: this page counts visits and clicks on its main buttons with <a href="https://www.goatcounter.com/">GoatCounter</a> (no cookies, no personal data stored). The scope and the documents send nothing anywhere; what your board measures stays in your browser.</span>
 </footer>
 </main>
 <script src="js/deck.js" defer></script>
 <script>
 if (location.protocol === 'file:') document.getElementById('localNote').hidden = false;
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js');
+// Visit counter (GoatCounter, no cookies). Loaded only on the official site's own address, so copies of this page (the zip, forks, mirrors, localhost) never load it and never send anything.
+if (location.hostname === 'debjoy-howlader.github.io') {
+  var gc = document.createElement('script');
+  gc.async = true;
+  gc.setAttribute('data-goatcounter', 'https://debjoy-howlader.goatcounter.com/count');
+  gc.src = 'https://gc.zgo.at/count.js';
+  document.body.appendChild(gc);
+}
 </script>
 </body>
 </html>

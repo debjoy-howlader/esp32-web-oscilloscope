@@ -46,6 +46,10 @@ On the website, and in `docs/`:
 - Chrome or Edge on Windows, Linux or macOS (Web Serial). Tested with Edge on Windows 11 and Helium (Chromium-based) on Ubuntu; macOS and Google Chrome itself not tested on the board. Firefox for desktop added Web Serial in version 151; this app has not been tested in Firefox.
 - Phones and other browsers can read the documents and run the demo.
 
+## Privacy
+
+The scope (`scope.html`) and the documents send nothing anywhere: what your board measures is processed in your browser only. The **home page of the website** counts visits and clicks on its main buttons (Open the scope, Install the firmware, Download) with [GoatCounter](https://www.goatcounter.com/), a counter that uses no cookies and stores no personal data, so the author can see roughly how many people use the project. The counter is loaded only on the official site's own address (`debjoy-howlader.github.io`): the zip download, pages opened from a file or from `localhost`, and copies or forks published elsewhere do not load it, so they send nothing to it. If you publish your own copy and want numbers, replace the counter code in `docs/index.html` with your own or delete it. To leave your own visits out, open the website once with `#toggle-goatcounter` added to the address.
+
 ## Safety
 
 Never connect the ESP32 to mains or to anything powered directly from mains. Pins: 0 to 3.3 V (absolute limits −0.3 to 3.6 V), not 5 V tolerant. Use a series resistor on every input, and dividers for higher voltages. See the user guide, section 2.

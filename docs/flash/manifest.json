@@ -1,0 +1,11 @@
+{
+  "name": "ESP32 Scope firmware (ESP32-DSO)",
+  "version": "1.5.1",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32",
+      "parts": [ { "path": "esp32-dso-1.5.1.bin", "offset": 0 } ]
+    }
+  ]
+}

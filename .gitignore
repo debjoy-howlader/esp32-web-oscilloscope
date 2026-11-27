@@ -1,0 +1,9 @@
+.pio/
+.vscode/
+__pycache__/
+*.pyc
+tools/remote/profile/
+tools/remote/cmd/
+tools/remote/out/
+tools/remote/status.json
+tools/remote/remote-log.txt

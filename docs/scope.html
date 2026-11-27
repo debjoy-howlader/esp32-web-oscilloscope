@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en" data-body="neutral-red" data-screen="neutral-red">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ESP32 Scope</title>
+<link rel="stylesheet" href="css/scope.css">
+<script>/* apply the saved theme before first paint */
+try { const u = (JSON.parse(localStorage.getItem('esp32scope.v1') || '{}') || {}).ui || {};
+  const B = ['neutral-red', 'neutral-blue'];   // bodies; any other saved body keeps the default (Neutral · red)
+  const S = ['dark', 'dark-blue', 'dark-amber', 'neutral-red', 'neutral-blue', 'light', 'light-blue', 'light-amber', 'midnight', 'graphite', 'phosphor', 'amber', 'lcd'];
+  const old = { dark: ['dark', 'dark'], light: ['light', 'light'], phosphor: ['dark', 'phosphor'], graphite: ['charcoal', 'graphite'] }[u.theme];
+  const b = u.body || (old && old[0]), s = u.screen || (old && old[1]);
+  if (B.includes(b)) document.documentElement.dataset.body = b;
+  if (S.includes(s)) document.documentElement.dataset.screen = s;
+  if (u.panelW > 0) document.documentElement.style.setProperty('--panelW', Math.round(u.panelW) + 'px'); } catch (e) {}
+</script>
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#141414">
+<script>if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js');</script>
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <span class="brand">ESP32<b>·</b>Scope</span>
+    <label class="lbl">Source
+      <select id="srcSel" title="Where samples come from">
+        <option value="serial">USB serial (ESP32)</option>
+        <option value="demo">Demo (virtual ESP32)</option>
+        <option value="file">Log file</option>
+      </select>
+    </label>
+    <label class="lbl" id="baudWrap">Baud
+      <select id="baudSel" title="Must match the sketch (ESP32-DSO: 921600)">
+        <option>115200</option><option>230400</option><option>460800</option><option selected>921600</option><option>1000000</option><option>2000000</option>
+      </select>
+    </label>
+    <button id="btnConnect" class="primary">Connect</button>
+    <button id="btnReset" title="Pulse the ESP32 EN/reset line (restarts the sketch)">Reset board</button>
+    <span id="connInfo" class="dim">Not connected</span>
+    <span class="spacer"></span>
+    <a id="btnManual" class="btn" href="manual.html" target="_blank" rel="noopener" title="Manual, reference, verification, self-test">Manual</a>
+  </header>
+
+  <main>
+    <section id="scopeArea">
+      <div id="statusBar">
+        <span id="sbRun" class="badge run">RUN</span>
+        <span id="sbTrig" class="badge">—</span>
+        <span class="sb"><i>H</i><b id="sbH">1 ms/div</b></span>
+        <span class="sb"><i>Delay</i><b id="sbDelay">0 s</b></span>
+        <span class="sb"><i>Sa</i><b id="sbSa">—</b></span>
+        <span class="sb"><i>Pts</i><b id="sbPts">—</b></span>
+        <span class="sb"><i>T</i><b id="sbT">—</b></span>
+        <span class="sb calflag hidden" id="sbCal" title="ADC calibration active">CAL</span>
+        <span class="spacer"></span>
+        <span class="sb dim" id="sbFps"></span>
+      </div>
+      <div id="screen">
+        <canvas id="cvGrid"></canvas>
+        <canvas id="cvTrace"></canvas>
+        <canvas id="cvOver" tabindex="0" aria-label="Oscilloscope screen"></canvas>
+        <div id="curBox" hidden></div>
+        <div id="hint">Drag: move in time · Wheel: time/div · Shift+wheel: V/div · Drag markers: position</div>
+      </div>
+      <div id="chanBar"></div>
+      <div id="measBar"></div>
+    </section>
+
+    <div id="splitter" role="separator" aria-orientation="vertical" title="Drag to resize · double-click to reset"></div>
+    <aside id="panel">
+      <div class="runrow">
+        <button id="btnRun" class="big run" title="Run / Stop (Space)">RUN</button>
+        <button id="btnSingle" class="big" title="Single capture (S)">SINGLE</button>
+        <button id="btnAuto" class="big" title="Autoset (A)">AUTO</button>
+        <button id="btnForce" class="big" title="Force a trigger (F)">FORCE</button>
+      </div>
+
+      <nav id="tabBar" class="tabbar" role="tablist">
+        <button type="button" data-tab="s">Scope</button><button type="button" data-tab="a">Trig/Acq</button><button type="button" data-tab="m">Measure</button><button type="button" data-tab="d">Display</button><button type="button" data-tab="g">Gen</button><button type="button" data-tab="f">Data</button>
+      </nav>
+
+      <div id="panes">
+      <section class="pane" data-tab="s">
+        <div class="grp" id="secH"><h4>Horizontal</h4>
+          <div class="row"><span class="k">Mode</span><div class="seg" id="segHmode" data-opts="yt:Y-T,roll:Roll,xy:X-Y" title="Roll: 50 ms/div and slower, no trigger"></div></div>
+          <div class="row"><span class="k">Time/div</span><div class="stp" id="stTdiv"></div></div>
+          <div class="row"><span class="k">Position</span><div class="stp" id="stHpos"></div><button id="btnHzero" class="sm" title="Trigger point to centre">0</button></div>
+          <div class="row" id="autoRollRow"><span class="k">Auto roll</span><select id="selRoll" title="Y-T switches to rolling at slow time bases">
+              <option value="0">off</option><option value="0.05">≥ 50 ms/div</option><option value="0.1">≥ 100 ms/div</option><option value="0.2">≥ 200 ms/div</option></select></div>
+        </div>
+        <div class="grp" id="secV"><h4>Channels &amp; math</h4>
+          <div class="tabs" id="chTabs"></div>
+          <div id="chForm">
+            <div class="row"><label class="chk"><input type="checkbox" id="chOn"> <b id="chName" class="cbadge">CH1</b> on</label>
+              <input type="text" id="chLabel" placeholder="label" maxlength="16" class="w8"></div>
+            <div class="row onlyCh"><span class="k">Input</span><select id="chPin"></select><span class="dim small" id="chPinNote"></span></div>
+            <div class="row onlyM"><span class="k">f(x) =</span><input type="text" id="mExpr" class="grow mono" spellcheck="false" placeholder="(Vs - v1)/R * 1000" title="Names: v1…v4, dv1, iv1, t, m1…, constants, and the Measure readings (freq1, pp1, mean1, acrms1 …)"></div>
+            <div class="row onlyM"><span class="k">Unit</span><input type="text" id="mUnit" class="w6" maxlength="8" placeholder="mA"><button id="btnMauto" class="sm">Fit scale</button></div>
+            <div class="row"><span class="k" id="divLbl">Volts/div</span><div class="stp" id="stVdiv"></div></div>
+            <div class="row"><span class="k">Position</span><div class="stp" id="stPos"></div><button id="btnPos0" class="sm" title="Centre">0</button></div>
+            <div class="row onlyCh"><span class="k">Coupling</span><div class="seg" id="segCoupling" data-opts="dc:DC,ac:AC"></div>
+              <label class="chk"><input type="checkbox" id="chInv"> Invert</label></div>
+            <div class="row onlyCh"><span class="k">Probe</span><select id="selProbe">
+                <option value="1">×1 direct</option><option value="2">×2 (10k/10k)</option><option value="5.7">×5.7 (47k/10k)</option>
+                <option value="10">×10</option><option value="11">×11 (100k/10k)</option><option value="custom">custom…</option></select>
+              <input type="number" id="inProbe" step="0.001" min="0.001" class="w6" hidden></div>
+            <div class="row onlyCh"><span class="k">BW limit</span><select id="selBw"><option value="1">off</option><option value="3">3-point</option><option value="9">9-point</option><option value="33">33-point</option><option value="99">99-point</option></select>
+              <span class="k r">Unit</span><input type="text" id="chUnit" class="w4" maxlength="4"></div>
+            <div class="onlyM mathShared">
+              <label class="k" for="mConsts">Constants</label>
+              <textarea id="mConsts" rows="3" spellcheck="false"></textarea>
+              <div class="row"><span class="k">d/dt ±</span><input type="number" id="inDwin" min="1" max="64" class="w4"><span class="dim small">samples</span></div>
+              <div class="small dim"><code>t</code> <code>v1…v4</code> <code>dv1</code> <code>iv1</code> <code>m1…</code> · <code>freq1</code> <code>pp1</code> <code>mean1</code>… (Measure readings) · <a href="reference.html#math" target="_blank" rel="noopener">reference</a></div>
+            </div>
+            <div id="mErr" class="err"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="pane" data-tab="a">
+        <div class="grp" id="secT"><h4>Trigger <span class="note hidden" id="trigRollNote">roll: not used</span></h4>
+          <div id="secTbody">
+          <div class="row"><span class="k">Mode</span><div class="seg" id="segTrigMode" data-opts="auto:Auto,normal:Normal"></div></div>
+          <div class="row"><span class="k">Source</span><select id="selTrigSrc"><option value="0">CH1</option><option value="1">CH2</option><option value="2">CH3</option><option value="3">CH4</option></select>
+            <div class="seg" id="segEdge" data-opts="r:↑ Rise,f:↓ Fall,b:↕ Both"></div></div>
+          <div class="row"><span class="k">Level</span><div class="stp" id="stLevel"></div><button id="btnLvl50" class="sm" title="Middle of the signal">50%</button></div>
+          <div class="row"><label class="chk"><input type="checkbox" id="chkNoise"> Noise reject</label>
+            <span class="k r">Holdoff</span><select id="selHoldoff"><option value="0">off</option><option value="0.001">1 ms</option><option value="0.01">10 ms</option><option value="0.1">100 ms</option><option value="1">1 s</option></select></div>
+          </div>
+        </div>
+        <div class="grp" id="secA"><h4>Acquire</h4>
+          <div class="row"><span class="k">Mode</span><div class="seg" id="segAcq" data-opts="normal:Normal,peak:Peak,hires:Hi-Res,avg:Average,ets:ETS"></div></div>
+          <div class="row"><span class="k">ADC</span><select id="selEng"><option value="dma">DMA (fast)</option><option value="cpu">analogRead</option></select></div>
+          <div class="row"><span class="k">Averages</span><select id="selAvg"><option>2</option><option>4</option><option selected>8</option><option>16</option><option>32</option><option>64</option></select>
+            <span class="k r">Memory</span><select id="selMem" title="auto: fastest rate the memory and link allow"><option value="auto">auto</option><option>500</option><option>1000</option><option>2000</option><option>4000</option><option>8000</option><option>16000</option></select></div>
+          <div id="acqInfo" class="small dim"></div>
+        </div>
+      </section>
+
+      <section class="pane" data-tab="m">
+        <div class="grp" id="secM"><h4>Measure</h4>
+          <div class="row"><select id="selMSrc"></select><select id="selMType">
+              <option value="pp" title="Max − Min, includes noise">Peak-peak</option><option value="max" title="Includes noise">Max</option><option value="min" title="Includes noise">Min</option><option value="mean">Mean (avg)</option>
+              <option value="rms">RMS</option><option value="acrms">AC RMS</option><option value="amp" title="Top − Base, ignores spikes">Amplitude (Top − Base)</option><option value="top" title="Most common high level">Top</option><option value="base" title="Most common low level">Base</option>
+              <option value="freq">Frequency</option><option value="period">Period</option><option value="duty">Duty cycle</option><option value="pwidth">+Width</option><option value="nwidth">−Width</option>
+              <option value="rise">Rise 10–90 %</option><option value="fall">Fall 90–10 %</option><option value="area">Area</option></select>
+            <button id="btnMAdd" class="sm">Add</button></div>
+          <div id="measList"></div>
+          <div class="row"><label class="chk" title="μ, σ, min, max over acquisitions"><input type="checkbox" id="chkStats"> Statistics</label><button id="btnStatsReset" class="sm">Reset</button>
+            <label class="chk"><input type="checkbox" id="chkPeaks"> Mark max/min</label></div>
+          <div class="row"><span class="k">Readout</span><select id="selReadout" title="Display refresh; statistics use every acquisition">
+              <option value="0">live</option><option value="4">4 /s</option><option value="1">1 /s</option></select></div>
+        </div>
+        <div class="grp" id="secC"><h4>Cursors</h4>
+          <div class="row"><div class="seg" id="segCur" data-opts="off:Off,time:Time,volt:Level,both:Both"></div></div>
+          <div class="row"><span class="k">Level on</span><select id="selCurSrc"></select><button id="btnCurReset" class="sm">Reset</button></div>
+          <div id="curRead" class="mono small"></div>
+        </div>
+      </section>
+
+      <section class="pane" data-tab="d">
+        <div class="grp" id="secD"><h4>Display</h4>
+          <div class="row"><span class="k">Layout</span><div class="seg" id="segLayout" data-opts="single:Single,split:Split,stack:Stack" data-tips="All traces on one grid|Two grids: channels above, math traces below (same as Single while no math trace is on)|One grid per trace, each with its own volt scale"></div></div>
+          <div class="row" id="xyRow"><span class="k">XY</span>X <select id="selXYx"></select> Y <select id="selXYy"></select></div>
+          <div class="row"><span class="k">Draw</span><div class="seg" id="segDraw" data-opts="lines:Lines,dots:Dots"></div>
+            <select id="selWidth" title="Line width"><option value="1">thin</option><option value="1.5">normal</option><option value="2.5">bold</option></select></div>
+          <div class="row"><span class="k">Persistence</span><div class="seg" id="segPersist" data-opts="off:Off,short:Short,long:Long,inf:∞"></div></div>
+          <div class="row"><span class="k">Grid</span><div class="seg" id="segGrid" data-opts="full:Full,cross:Axes,none:None"></div>
+            <label class="chk"><input type="checkbox" id="chkLabels"> Labels</label></div>
+          <div class="row"><span class="k">Body</span><select id="selBody"><option value="neutral-red">Neutral · red</option><option value="neutral-blue">Neutral · blue</option></select></div>
+          <div class="row"><span class="k">Screen</span><select id="selScreen">
+              <optgroup label="Standard"><option value="dark">Dark · green</option><option value="dark-blue">Dark · blue</option><option value="dark-amber">Dark · amber</option><option value="neutral-red">Neutral · red</option><option value="neutral-blue">Neutral · blue</option><option value="light">Light · green</option><option value="light-blue">Light · blue</option><option value="light-amber">Light · amber</option></optgroup>
+              <optgroup label="Bench-inspired"><option value="midnight">Midnight</option><option value="graphite">Graphite</option><option value="phosphor">Green phosphor CRT</option><option value="amber">Amber CRT</option><option value="lcd">Monochrome LCD</option></optgroup></select></div>
+          <div class="row"><label class="chk"><input type="checkbox" id="chkFft"> FFT of</label><select id="selFftSrc"></select></div>
+          <div class="row fftRow"><span class="k">Top</span><div class="stp" id="stFftTop"></div><select id="selFftDb"><option value="5">5 dB/div</option><option value="10">10 dB/div</option><option value="20">20 dB/div</option></select></div>
+          <div class="row fftRow"><span class="k">Span</span><select id="selFftSpan"><option value="1">full (0…fs/2)</option><option value="2">½</option><option value="4">¼</option><option value="8">⅛</option><option value="16">1/16</option></select></div>
+        </div>
+      </section>
+
+      <section class="pane" data-tab="g">
+        <div class="grp" id="secG"><h4>Signal generator</h4>
+          <div class="row"><span class="k">Pin</span><select id="genPin"></select><div class="seg" id="segGen" data-opts="off:Off,high:High,low:Low,pwm:Square,sine:Sine"></div></div>
+          <div class="row"><span class="k">Frequency</span><input type="number" id="inGenF" min="0.01" max="1000000" step="any" class="w8"><span class="dim">Hz</span></div>
+          <div class="row" id="rowGenD"><span class="k">Duty</span><input type="number" id="inGenD" min="0" max="100" step="1" class="w4"><span class="dim">%</span></div>
+          <div class="row" id="rowGenA" hidden><span class="k">Amplitude</span><select id="genAmp"><option value="0">±1.6 V (clips)</option><option value="6">±0.8 V</option><option value="12">±0.4 V</option><option value="18">±0.2 V</option></select></div>
+          <div id="genInfo" class="small dim"></div>
+        </div>
+      </section>
+
+      <section class="pane" data-tab="f">
+        <div class="grp" id="secF"><h4>Export &amp; load</h4>
+          <div class="row"><button id="btnCsvScreen">CSV (screen)</button><button id="btnCsvAll">CSV (history)</button><button id="btnPng">Screenshot</button></div>
+          <div class="row"><button id="btnLoad">Load log…</button><input type="file" id="fileIn" accept=".txt,.csv,.log,.tsv" hidden><button id="btnClear">Clear history</button></div>
+          <div class="row"><span class="k">Text time</span><select id="selTUnit"><option value="auto">auto (ms)</option><option value="1">s</option><option value="0.001">ms</option><option value="0.000001">µs</option></select>
+            <span class="k r">values</span><select id="selVUnit"><option value="auto">auto (mV)</option><option value="0.001">mV</option><option value="1">V</option></select></div>
+          <div class="row"><button id="btnResetSettings" class="sm" title="Keeps connection, theme and calibration; generator stays off">Reset all settings</button></div>
+        </div>
+        <div class="grp" id="secCal"><h4>ADC calibration <span class="note" id="calInfo"></span></h4>
+          <div class="calgrid small">
+            <span></span><span class="dim">scope mV</span><span class="dim">meter mV</span>
+            <span class="dim">Low</span><input id="calSL" inputmode="decimal" placeholder="mV"><input id="calML" inputmode="decimal" placeholder="mV">
+            <span class="dim">High</span><input id="calSH" inputmode="decimal" placeholder="mV"><input id="calMH" inputmode="decimal" placeholder="mV">
+          </div>
+          <div class="row"><button id="btnCalApply" class="sm">Apply</button><button id="btnCalClear" class="sm">Clear</button><span class="dim small" id="calWhen"></span></div>
+        </div>
+        <div class="grp" id="secLog"><h4>Log <button id="btnCopyLog" class="sm right" title="Copy the last 300 lines">Copy</button></h4>
+          <div id="log" class="small mono"></div>
+        </div>
+      </section>
+      </div>
+    </aside>
+  </main>
+</div>
+<div id="toast" hidden></div>
+<script src="js/dsp.js"></script>
+<script src="js/vdso.js"></script>
+<script src="js/scope.js"></script>
+</body>
+</html>

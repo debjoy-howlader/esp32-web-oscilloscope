@@ -1,0 +1,81 @@
+/* ESP32 Scope home page. Builds on doc.css (colours, type); only the landing-page layout lives here. */
+.home-main{max-width:1120px;margin:0 auto;padding:0 24px 80px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr);gap:28px;padding:56px 0 24px}
+.hero h1{font-size:clamp(34px,5vw,54px);line-height:1.04;letter-spacing:-.01em;margin:0}
+.hero h1 .red{color:var(--brand)}
+.hero .lead{font-size:clamp(17px,2vw,20px);max-width:62ch;margin:14px 0 0}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:11px 18px;border-radius:8px;font-weight:600;font-size:15px;text-decoration:none;
+  border:1px solid var(--line);color:var(--ink);background:var(--soft);cursor:pointer;font-family:inherit}
+.btn:hover{border-color:var(--dim)}
+.btn.primary{background:var(--accfill);border-color:var(--accfill);color:var(--accink)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn small{font-weight:400;opacity:.8}
+.shot{margin:8px 0 0;border-radius:12px;overflow:hidden;border:1px solid var(--line);box-shadow:0 18px 50px rgba(0,0,0,.18)}
+.shot img{display:block;width:100%;height:auto;border:0;border-radius:0}
+.shotcap{font-size:13.5px;color:var(--dim);margin-top:8px}
+.home-main h2{font-size:28px;margin:72px 0 10px;border-top:0;padding-top:0}
+.home-main h2+p.lead{margin-top:0}
+.kicker{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--brand);font-weight:700;margin:72px 0 4px}
+.kicker+h2{margin-top:0}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:20px;counter-reset:st}
+.step{border:1px solid var(--line);border-radius:12px;padding:20px 20px 18px;background:var(--bg);position:relative}
+.step::before{counter-increment:st;content:counter(st);display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;
+  background:var(--accfill);color:var(--accink);font-weight:700;font-size:15px;margin-bottom:10px}
+.step h3{margin:0 0 6px;font-size:18px}
+.step p{margin:0 0 12px;font-size:15px;color:var(--dim)}
+.step p:last-child{margin-bottom:0}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:20px}
+.feat{border:1px solid var(--line);border-radius:10px;padding:16px 18px;background:var(--soft)}
+.feat h3{margin:0 0 4px;font-size:16px}
+.feat p{margin:0;font-size:14.5px;color:var(--dim)}
+.feat .num{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600}
+.docs{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:20px}
+.doc{display:block;border:1px solid var(--line);border-radius:10px;padding:16px 18px;text-decoration:none;color:var(--ink);background:var(--bg)}
+.doc:hover{border-color:var(--acc)}
+.doc b{display:block;font-size:16px;margin-bottom:2px}
+.doc span{font-size:14px;color:var(--dim)}
+.need{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px;margin-top:12px}
+.need ul{margin:8px 0;padding-left:20px}
+.need li{margin:4px 0}
+.flashbox{border:1px solid var(--line);border-radius:12px;padding:22px 24px;margin-top:20px;background:var(--soft)}
+.flashbox .row{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center}
+.flashbox p{margin:10px 0 0;font-size:15px}
+.flashbox .small{font-size:13.5px;color:var(--dim)}
+.foot{border-top:1px solid var(--line);margin-top:80px;padding:22px 0;color:var(--dim);font-size:14px;display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
+.foot a{color:var(--dim)}
+@media(min-width:960px){.hero{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:center;gap:44px}}
+esp-web-install-button:not(:defined) [slot=unsupported],esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
+
+/* ---- screenshot carousel: the next screenshot peeks in at the right and fades into the page; clicking it shows it ---- */
+.deck{margin:0;outline:none}
+.deck .cards{position:relative;aspect-ratio:1400/820}
+.deck .shotcard{position:absolute;inset:0;width:100%;height:auto;border-radius:12px;border:1px solid var(--line);
+  box-shadow:0 18px 44px rgba(16,21,31,.22);transition:transform .55s cubic-bezier(.2,.8,.2,1),opacity .55s,filter .55s}
+.deck figcaption{display:flex;gap:16px;align-items:center;justify-content:space-between;margin-top:14px;font-size:14px;color:var(--dim);min-height:3em}
+.deckctl{display:flex;align-items:center;gap:8px;flex:none}
+.deckctl button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:20px;line-height:1;cursor:pointer;display:grid;place-items:center}
+.deckctl button:hover{border-color:var(--acc);color:var(--acc)}
+.deckctl .count{font-variant-numeric:tabular-nums;min-width:3.2em;text-align:center;font-size:13px}
+
+/* B. peek: a horizontal carousel; the next screenshot peeks in at the right and fades into the page */
+.deck .cards{margin-right:22%;overflow:visible}
+.deck .shotcard{opacity:0;pointer-events:none}
+.deck .shotcard[data-pos="0"]{transform:none;opacity:1;z-index:3;pointer-events:auto}
+.deck .shotcard[data-pos="1"]{transform:translateX(70%) scale(.9);opacity:.95;filter:blur(1.2px);z-index:2;cursor:pointer;pointer-events:auto;
+  -webkit-mask-image:linear-gradient(to right,#000 0,#000 40%,transparent 62%);mask-image:linear-gradient(to right,#000 0,#000 40%,transparent 62%)}
+.deck .shotcard[data-pos="4"]{transform:translateX(-30%) scale(.9);opacity:0}
+
+@media(prefers-reduced-motion:reduce){.deck .shotcard{transition:none}}
+
+/* The firmware installer (ESP Web Tools) draws its dialog with Material Design colour variables:
+   give it this site's colours, so it is readable in both light and dark mode. */
+:root,ewt-install-dialog{--md-sys-color-primary:var(--accfill);--md-sys-color-on-primary:var(--accink);
+  --md-sys-color-surface:var(--bg);--md-sys-color-surface-container:var(--bg);--md-sys-color-surface-container-low:var(--bg);
+  --md-sys-color-surface-container-high:var(--soft);--md-sys-color-surface-container-highest:var(--code);
+  --md-sys-color-on-surface:var(--ink);--md-sys-color-on-surface-variant:var(--dim);--md-sys-color-outline:var(--line);
+  --md-sys-color-outline-variant:var(--line);--md-sys-color-error:var(--dang);--md-sys-color-on-error-container:var(--dang);
+  --md-sys-color-scrim:#000;--md-ref-typeface-plain:system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,sans-serif;
+  --md-ref-typeface-brand:system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,sans-serif;--roboto-font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --md-sys-color-secondary-container:var(--soft);--md-sys-color-on-secondary-container:var(--ink);--text-color:var(--dim);--danger-color:var(--dang)}
+@media(max-width:600px){.deck figcaption{flex-direction:column;align-items:stretch}.deckctl{justify-content:center}}

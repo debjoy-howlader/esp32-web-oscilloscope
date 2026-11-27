@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ESP32 Scope — Self-test</title>
+<link rel="stylesheet" href="css/doc.css">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#141414">
+<script>if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js');</script>
+<script src="js/docnav.js" defer></script>
+</head>
+<body>
+<header class="docnav"><div class="in"><a href="index.html" class="home"><b><span>ESP32</span> Scope</b></a>
+  <button type="button" class="navtoggle" aria-expanded="false" aria-controls="navlinks" aria-label="Menu"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg></button>
+  <div class="links" id="navlinks"><a href="scope.html">Open the scope</a><a href="manual.html">User guide</a><a href="fundamentals.html">Fundamentals</a><a href="reference.html">Technical reference</a><a href="verify.html">Verification guide</a><a href="tests.html" class="cur">Self-test</a></div>
+</div></header>
+<div class="wrap" style="grid-template-columns:minmax(0,1fr)">
+<main style="max-width:1000px">
+<h1>Self-test</h1>
+<p class="lead">Checks the scope's calculation code against answers known exactly from mathematics: the protocol decoder, every measurement, the derivative and integral, the trigger, the FFT and every math-channel function. It runs in your browser and needs no hardware.</p>
+<div class="note"><p><b>What this proves, and what it does not.</b> A pass shows the <em>software</em> computes correctly from the samples it receives. It says nothing about whether the samples themselves are right: that depends on the ESP32's ADC, your wiring and the firmware's timing, which only the hardware tests in the <a href="verify.html">verification guide</a> can check.</p></div>
+<p class="summary" id="sum">Running…</p>
+<div class="scroll"><table class="res">
+<thead><tr><th>Result</th><th>Test</th><th>What it proves</th><th>Detail</th></tr></thead>
+<tbody id="rows"></tbody>
+</table></div>
+<p class="small" style="color:var(--dim)">The same tests run from a terminal with <code>node js/selftest.js</code>. Source: <code>js/selftest.js</code>.</p>
+</main>
+</div>
+<script src="js/dsp.js"></script>
+<script src="js/selftest.js"></script>
+<script>
+(function () {
+  const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const res = SelfTest.run();
+  let group = '', html = '', fail = 0;
+  for (const r of res) {
+    if (!r.ok) fail++;
+    if (r.group !== group) { group = r.group; html += `<tr><th colspan="4">${esc(group)}</th></tr>`; }
+    html += `<tr><td class="${r.ok ? 'ok' : 'bad'}">${r.ok ? 'PASS' : 'FAIL'}</td><td>${esc(r.name)}</td><td>${esc(r.proves)}</td><td class="d">${esc(r.detail)}</td></tr>`;
+  }
+  document.getElementById('rows').innerHTML = html;
+  const s = document.getElementById('sum');
+  s.textContent = fail ? `${fail} of ${res.length} tests FAILED — please report this.` : `All ${res.length} tests passed.`;
+  s.style.color = fail ? 'var(--dang)' : 'var(--acc)';
+})();
+</script>
+</body>
+</html>

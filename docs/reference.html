@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ESP32 Scope — Technical reference</title>
+<link rel="stylesheet" href="css/doc.css">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#141414">
+<script>if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js');</script>
+<script src="js/docnav.js" defer></script>
+</head>
+<body>
+<header class="docnav"><div class="in"><a href="index.html" class="home"><b><span>ESP32</span> Scope</b></a>
+  <button type="button" class="toctoggle" aria-expanded="false">Contents</button><button type="button" class="navtoggle" aria-expanded="false" aria-controls="navlinks" aria-label="Menu"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg></button>
+  <div class="links" id="navlinks"><a href="scope.html">Open the scope</a><a href="manual.html">User guide</a><a href="fundamentals.html">Fundamentals</a><a href="reference.html" class="cur">Technical reference</a><a href="verify.html">Verification guide</a><a href="tests.html">Self-test</a></div>
+</div></header>
+<div class="wrap">
+<nav aria-label="Contents">
+  <b>Technical reference</b>
+  <a href="#spec">1. Specifications</a>
+  <a href="#chain">2. Signal chain</a>
+  <a href="#acq">3. Acquisition</a>
+  <a class="sub" href="#acq-plan">Rate and points</a>
+  <a class="sub" href="#acq-modes">Acquire modes</a>
+  <a class="sub" href="#acq-modes-h">Horizontal modes</a>
+  <a class="sub" href="#acq-trig">Trigger &amp; status</a>
+  <a class="sub" href="#acq-rate">Update rate</a>
+  <a class="sub" href="#acq-time">Timing accuracy</a>
+  <a class="sub" href="#acq-dma">DMA engine</a>
+  <a class="sub" href="#acq-ets">ETS</a>
+  <a href="#meas">4. Measurements</a>
+  <a class="sub" href="#meas-def">Definitions</a>
+  <a class="sub" href="#meas-stats">Statistics &amp; readout</a>
+  <a class="sub" href="#meas-maxmin">Max/Min vs Top/Base</a>
+  <a href="#math">5. Math channels</a>
+  <a class="sub" href="#math-names">Names</a>
+  <a class="sub" href="#math-ops">Operators</a>
+  <a class="sub" href="#math-fn">Functions</a>
+  <a class="sub" href="#math-calc">d/dt and ∫dt</a>
+  <a class="sub" href="#math-const">Constants</a>
+  <a class="sub" href="#math-units">Units</a>
+  <a class="sub" href="#math-err">Errors</a>
+  <a class="sub" href="#math-live">Live readings</a>
+  <a href="#cur">6. Cursors, FFT, display</a>
+  <a href="#fw">7. ESP32-DSO firmware</a>
+  <a class="sub" href="#fw-gen">Signal generator</a>
+  <a href="#probe">8. ScopeProbe library</a>
+  <a href="#text">9. Text protocol</a>
+  <a href="#bin">10. Binary protocol</a>
+  <a class="sub" href="#bin-cmd">Commands</a>
+  <a class="sub" href="#bin-frame">Frame format</a>
+  <a class="sub" href="#bin-types">Frame types</a>
+  <a class="sub" href="#bin-data">Data frames</a>
+  <a class="sub" href="#bin-ex">Worked example</a>
+  <a class="sub" href="#bin-session">Session</a>
+  <a class="sub" href="#bin-client">Own client</a>
+  <a href="#limits">11. Limits</a>
+  <a href="#glossary">12. Terms</a>
+</nav>
+
+<main>
+<h1>Technical reference</h1>
+<p class="lead">How every number on the screen is produced: the signal chain, sample-rate rules, measurement formulas, the math-channel language, and the firmware's command and frame formats down to the byte, and the measured limits of the test board. The version is shown at the end of this page.</p>
+<div class="note"><p>This page is deliberately concise. The ideas behind each section (what sampling, triggering, decimation, ETS or the FFT <em>are</em>) are explained in <a href="fundamentals.html">Oscilloscope fundamentals</a>; each section here starts with a link to the matching chapter. How to operate the controls is in the <a href="manual.html">user guide</a>.</p></div>
+<div class="note"><p>Read the <a href="manual.html">user guide</a> first for safety, wiring and operating the scope. This document is the precise version: where the two differ, this one is correct. Claims here can be checked with the <a href="verify.html">verification guide</a> (hardware) and the <a href="tests.html">self-test</a> (software).</p></div>
+
+<!-- ============================================================ 1 -->
+<h2 id="spec">1. Specifications</h2>
+<p>Values marked <span class="tag">datasheet</span> come from Espressif's ESP32 documentation. Values marked <span class="tag">measured</span> are measured on your board when it connects. <span class="tag">design</span> means a limit set by this firmware or software. Verify the important ones on your own board with the <a href="verify.html">verification guide</a>.</p>
+<div class="scroll"><table class="spec">
+<tr><th>Parameter</th><th>Value</th><th>Source</th></tr>
+<tr><td>Board</td><td>Classic ESP32 (ESP32-WROOM-32 / ESP32-DevKitC, 30 or 38 pins). Not the S2, S3, C3 or C6 variants: their ADC and pins differ.</td><td>design</td></tr>
+<tr><td>Analogue inputs</td><td>Up to 4 at once, from GPIO 36, 39, 32, 33, 34, 35 (ADC1 only).</td><td>design</td></tr>
+<tr><td>Input range at the pin</td><td>0 V to ≈ 3.1 V readable (11 dB attenuation). Recommended accurate range 0.15–2.45 V.</td><td>datasheet</td></tr>
+<tr><td>Absolute maximum at the pin</td><td>−0.3 V to VDD + 0.3 V (3.6 V on a 3.3 V board). Not 5 V tolerant.</td><td>datasheet</td></tr>
+<tr><td>Resolution</td><td>12 bits (4096 codes, ≈ 0.8 mV per code at 11 dB).</td><td>datasheet</td></tr>
+<tr><td>Linearity</td><td>DNL ±7 LSB, INL ±12 LSB (uncalibrated).</td><td>datasheet</td></tr>
+<tr><td>Calibration</td><td>Factory eFuse values, applied by the ESP32's own driver to build a 4096-entry code → mV table that is sent to the browser.</td><td>design</td></tr>
+<tr><td>Max sample rate, DMA engine</td><td>Set by the board's start-up probe (section <a href="#acq-dma">3.6</a>): the fastest of 40 k, 100 k, 250 k, 500 k, 1 M, 1.25 M, 1.667 MSa/s at which this chip delivered every conversion. Measured on the test board (ESP32-D0WD, core 3.3.12): 250 kSa/s, the same in three runs. Shared by the channels (two channels: half each). Arduino core 3.x only. Shown in the top bar.</td><td>measured</td></tr>
+<tr><td>Max sample rate, analogRead engine</td><td>1 / (t<sub>read</sub> × channels × 1.12), where t<sub>read</sub> is one <code>analogRead()</code>, timed at start-up. It depends on the Arduino core. Measured on one ESP32-D0WD board: core 3.3.12 → 41.2 µs (21.6 kSa/s on one channel), core 4.0.0 → 53.4 µs, core 2.0.17 → 127.2 µs.</td><td>measured</td></tr>
+<tr><td>Capture memory</td><td>24 000 16-bit values (halved again if RAM is short), shared by channels; peak detect uses two values per point.</td><td>design</td></tr>
+<tr><td>Points per capture</td><td>Memory = <b>auto</b> (default): as many as keep the fastest sample rate, up to the capture memory (24 000 with one channel), limited so the transfer takes no longer than half a screen time (at least 30 ms). At 921 600 baud, one channel: 1382 points at 5 ms/div, 2304 at 10 ms/div, 11 520 at 50 ms/div; from 10 ms/div to 100 ms/div this gives 23 kSa/s. Hi-Res: 1000. Fixed choices 500 … 16 000.</td><td>design</td></tr>
+<tr><td>Timebase</td><td>5 µs/div … 50 s/div in 1-2-5 steps (50 ns/div … 2 µs/div in addition with ETS, section <a href="#acq-ets">3.7</a>); 10 divisions per screen. The fastest step offered gives about 10 samples per screen at the engine's maximum (DMA at 250 kSa/s: 5 µs/div, 12.5 samples per screen; analogRead at 21.6 kSa/s: 50 µs/div). Roll mode from 100 ms/div by default (50, 100, 200 ms/div or off).</td><td>design</td></tr>
+<tr><td>Trigger</td><td>Edge (rising, falling, both) with hysteresis, Auto / Normal / Single, force, holdoff (text streams). DMA engine: evaluated on every conversion of the trigger channel, independent of the acquire mode.</td><td>design</td></tr>
+<tr><td>Signal generator</td><td>One output pin: high (3.3 V), low (0 V), square wave 0.01 Hz – 1 MHz, duty 0–100 % (square waves of 1 Hz and up are whole hertz), or (firmware 1.5.0) a sine from the DAC on GPIO25 / GPIO26, 130.6 Hz – 200 kHz in whole steps of ≈ 130.6 Hz (the app's Frequency field only offers those steps).</td><td>design</td></tr>
+<tr><td>Generator drive</td><td>3.3 V logic output; always use a series resistor (330 Ω minimum). The pin's current rating is in the ESP32 datasheet; this design assumes no more than about 10 mA.</td><td>design</td></tr>
+<tr><td>Link</td><td>USB serial, 921 600 baud, 8N1 (firmware). Text streams: any baud.</td><td>design</td></tr>
+<tr><td>Browser</td><td>Chrome or Edge on Windows, Linux or macOS (Web Serial); tested with Edge on Windows 11 and Helium (Chromium-based) on Ubuntu, not on macOS. Firefox desktop has Web Serial from version 151 (not tested with this app). Any browser for Demo and log files.</td><td>design</td></tr>
+</table></div>
+
+<!-- ============================================================ 2 -->
+<h2 id="chain">2. Signal chain: from pin to screen</h2>
+<p class="see" style="font-size:14px;color:var(--dim)">Concepts: <a href="fundamentals.html#inside-this">the signal path</a> in Oscilloscope fundamentals.</p>
+<p>Every displayed value passes through the same steps, in this order. Knowing the order explains, for example, why AC coupling changes an integral, and why the trigger level is set in displayed volts.</p>
+<figure>
+<svg viewBox="0 0 860 230" class="sch" role="img" aria-label="Signal chain diagram">
+  <rect x="10" y="40" width="110" height="60" rx="6"/><text x="22" y="66">Pin voltage</text><text x="22" y="86" class="m">0…3.1 V</text>
+  <line x1="120" y1="70" x2="150" y2="70"/>
+  <rect x="150" y="40" width="120" height="60" rx="6"/><text x="162" y="66">ADC code</text><text x="162" y="86" class="m">0…4095 (×16)</text>
+  <line x1="270" y1="70" x2="300" y2="70"/>
+  <rect x="300" y="40" width="120" height="60" rx="6"/><text x="312" y="66">Calibration</text><text x="312" y="86" class="m">table → mV</text>
+  <line x1="420" y1="70" x2="450" y2="70"/>
+  <rect x="450" y="40" width="120" height="60" rx="6"/><text x="462" y="66">× Probe</text><text x="462" y="86" class="m">× −1 if Invert</text>
+  <line x1="570" y1="70" x2="600" y2="70"/>
+  <rect x="600" y="40" width="110" height="60" rx="6"/><text x="612" y="66">BW limit</text><text x="612" y="86" class="m">moving avg</text>
+  <line x1="710" y1="70" x2="740" y2="70"/>
+  <rect x="740" y="40" width="110" height="60" rx="6"/><text x="752" y="66">Coupling</text><text x="752" y="86" class="m">AC: − mean</text>
+  <line x1="795" y1="100" x2="795" y2="150"/>
+  <rect x="560" y="150" width="290" height="60" rx="6" class="acc"/><text x="575" y="176" class="acc">Displayed value  v1…v4</text><text x="575" y="196" class="m">→ trace, measurements, cursors, math</text>
+  <text x="150" y="130" class="m">on the ESP32 (firmware)</text><line x1="150" y1="115" x2="420" y2="115" class="dash"/>
+  <text x="450" y="130" class="m">in the browser</text><line x1="450" y1="115" x2="850" y2="115" class="dash"/>
+  <text x="10" y="176">Trigger (firmware) compares</text><text x="10" y="196">ADC codes: level ÷ probe → code</text>
+</svg>
+<figcaption>Figure R1 — The signal chain. With the ScopeProbe library or a text sketch, the first three steps happen in your sketch, which sends millivolts.</figcaption>
+</figure>
+<ol>
+<li><b>ADC code.</b> The firmware stores each reading shifted left by 4 bits ("12.4 fixed point"), so averaged readings keep their fractional part: value ÷ 16 = code, 0.0000 … 4095.9375.</li>
+<li><b>Calibration.</b> The browser converts code → millivolts with the table the firmware sends at connection, interpolating linearly between neighbouring codes. If a board calibration is set (Data → ADC calibration), it then corrects gain and offset: v = (reading − offset) ÷ gain. The trigger level is converted back with the inverse, reading = gain × v + offset.</li>
+<li><b>Probe and invert.</b> Multiply by the probe factor; multiply by −1 if Invert is on.</li>
+<li><b>BW limit.</b> A centred moving average over 3, 9, 33 or 99 samples (fewer at the ends of the record).</li>
+<li><b>Coupling.</b> DC: unchanged. AC: the mean of the samples <em>on screen</em> is subtracted from the whole record. This is a software operation: the pin still sees the full voltage, and the input range does not change.</li>
+</ol>
+<p>Math channels, measurements and cursors all use the final displayed values. The firmware trigger compares raw codes, so the browser converts the trigger level back: code = table<sup>−1</sup>(level ÷ probe), and swaps rising/falling when Invert is on.</p>
+
+<!-- ============================================================ 3 -->
+<h2 id="acq">3. Acquisition</h2>
+<p>There are three ways samples arrive, and the scope picks the matching method automatically:</p>
+<div class="scroll"><table>
+<tr><th>Method</th><th>When</th><th>How</th><th>Dead time</th></tr>
+<tr><td><b>Block</b></td><td>ESP32-DSO firmware, time/div below the roll threshold</td><td>The ESP32 samples into RAM at a fixed rate, checks the trigger itself, then sends the whole capture.</td><td>Yes: while a capture is being sent, nothing is sampled.</td></tr>
+<tr><td><b>Roll</b></td><td>ESP32-DSO firmware: Horizontal → Mode = Roll (50 ms/div and slower), or Y-T/X-Y at or above the <b>Auto roll</b> time/div (default 100 ms/div)</td><td>Continuous stream in chunks of up to 128 points. No trigger.</td><td>None, unless USB falls behind (then a GAP is marked).</td></tr>
+<tr><td><b>Text stream</b></td><td>ScopeProbe library or any sketch printing numbers</td><td>One line per sample with its own timestamp. The browser keeps up to about a million samples and triggers on them itself.</td><td>None.</td></tr>
+</table></div>
+
+<h3 id="acq-plan">3.1 How the sample rate and number of points are chosen</h3>
+<p class="see" style="font-size:14px;color:var(--dim)">Concepts: <a href="fundamentals.html#memory">memory, record length and the time base</a> in Oscilloscope fundamentals.</p>
+<p>With the firmware, the browser computes the settings and sends them in a <code>CFG</code> command (section 10). Symbols: t<sub>read</sub> = time of one reading (from the hello frame), N<sub>ch</sub> = channels switched on, T<sub>screen</sub> = 10 × time/div.</p>
+<span class="formula">analogRead engine:  cost per point = t_read × N_ch,   max rate = 1 / (cost × 1.12)   (12 % margin)
+DMA engine:         max rate = probe maximum / N_ch           (no margin: the ADC clock is exact)
+
+Block mode, Memory = auto:
+  Hi-Res               points = 1000
+  Normal/Peak/Average  points = the larger of 1000 and
+                                the smaller of  max rate × T_screen   (every sample the ADC can take)
+                                            and the points whose transfer takes ≤ max(30 ms, ½ T_screen)
+Block mode, Memory = a number:  points = that number
+Then:
+  points          ≤ 24000 / (N_ch × 2 if Peak else 1)          (capture memory)
+  rate            = points / T_screen
+  if rate > max rate:  rate = max rate,  points = round(max rate × T_screen)  (at least 20)
+  pre-trigger pts = points × (0.5 − Position / T_screen)      (Position 0 → trigger in the centre)
+
+Roll mode:
+  rate            = smallest of  (1000 if Hi-Res, else 10000) / T_screen,  max rate / 1.3,
+                                 0.4 × link bytes/s ÷ (2 × N_ch)</span>
+<p>The idea: <b>Normal</b> (and Peak, Average) keep every sample the ADC can deliver for as long as memory and the USB link allow, like a bench scope's deep memory, so slow time bases are not sampled slowly. <b>Hi-Res</b> instead takes about 1000 points per screen and averages <em>all</em> readings within each point's interval into it (section 3.2), giving clean traces with no false slow waves.</p>
+<p>Example, one channel, t<sub>read</sub> = 41.3 µs (measured with core 3.3.12) → max rate = 21.6 kSa/s, 921 600 baud:</p>
+<div class="scroll"><table>
+<tr><th class="n">Time/div</th><th class="n">Normal: points</th><th class="n">Normal: Sa/s</th><th class="n">Hi-Res: points</th><th class="n">Hi-Res: Sa/s</th><th class="n">Readings averaged per Hi-Res point</th></tr>
+<tr><td class="n">10 µs – 2 ms</td><td class="n">3 – 432 (shown on screen)</td><td class="n">21.6 k</td><td class="n">same</td><td class="n">21.6 k</td><td class="n">1</td></tr>
+<tr><td class="n">5 ms</td><td class="n">1 081</td><td class="n">21.6 k</td><td class="n">1 000</td><td class="n">20 k</td><td class="n">1</td></tr>
+<tr><td class="n">10 ms</td><td class="n">2 162</td><td class="n">21.6 k</td><td class="n">1 000</td><td class="n">10 k</td><td class="n">2</td></tr>
+<tr><td class="n">20 ms</td><td class="n">4 324</td><td class="n">21.6 k</td><td class="n">1 000</td><td class="n">5 k</td><td class="n">4</td></tr>
+<tr><td class="n">50 ms</td><td class="n">10 809</td><td class="n">21.6 k</td><td class="n">1 000</td><td class="n">2 k</td><td class="n">12</td></tr>
+<tr><td class="n">100 ms (roll)</td><td class="n">10 000</td><td class="n">10 k</td><td class="n">1 000</td><td class="n">1 k</td><td class="n">24</td></tr>
+<tr><td class="n">1 s (roll)</td><td class="n">10 000</td><td class="n">1 k</td><td class="n">1 000</td><td class="n">100</td><td class="n">240</td></tr>
+<tr><td class="n">10 s (roll)</td><td class="n">10 000</td><td class="n">100</td><td class="n">1 000</td><td class="n">10</td><td class="n">2 400</td></tr>
+</table></div>
+<p>Version 1.1 used 1000 points in every mode, so from 10 ms/div down the sample rate halved with each slower step (5 kSa/s at 20 ms/div, 10 Sa/s at 10 s/div) and fast signals aliased. With more channels, divide the rates by the number of channels.</p>
+<p>The firmware checks the request again: if one point costs more than 1 / rate (with a 10 % margin), it samples as fast as it can, measures the real interval and sets the <b>SLOW</b> flag; the status bar then shows <i>max rate</i>. Its reply <code>ok cfg … rate=…</code> reports the rate it will really use.</p>
+
+<h3 id="acq-modes">3.2 Acquire modes, exactly</h3>
+<p class="see" style="font-size:14px;color:var(--dim)">Concepts: <a href="fundamentals.html#decimation">decimation</a> and <a href="fundamentals.html#modes">acquire modes</a> in Oscilloscope fundamentals.</p>
+<div class="scroll"><table>
+<tr><th>Mode</th><th>Algorithm</th><th>Notes</th></tr>
+<tr><td><b>Normal</b></td><td>One reading per point per channel.</td><td>Shows the true noise.</td></tr>
+<tr><td><b>Peak</b></td><td>During each point interval the firmware reads continuously and keeps the minimum and maximum code per channel. Both are sent; the trace is drawn as a band, and its centre line ((min + max) / 2) is used for measurements and math.</td><td>Block mode only. If the requested rate is already the maximum (no time to spare), the firmware falls back to Normal and clears the PEAK flag.</td></tr>
+<tr><td><b>Hi-Res</b></td><td>The ESP32 reads continuously during each point's whole interval and stores the average of all those readings (a "box-car" filter). Averaging K readings of random noise divides the noise by about √K. Because the average covers the full interval, anything that changes faster than the sample rate is averaged away instead of turning into a false slow wave (aliasing): a box-car of length T removes frequencies 1/T, 2/T, 3/T … completely and attenuates everything above about 1/(2T).</td><td>At the maximum rate there is time for only one reading (plain Normal). The Acquire settings show the average number of readings per point (×N avg/pt). Before 1.2, only a few readings at the start of each interval were averaged, which did not prevent aliasing. <b>Averaged in millivolts</b> (firmware 1.4.5): each reading is converted through the calibration table before averaging, and the average is sent as the fractional code whose table value it is. The ESP32's table is straight up to code 2880 (about 2.5 V) and bends above it, so averaging raw codes (1.4.4 and older) gave a wrong mean when a point spanned that region: a 0–3.3 V square read 1.80 V instead of 1.62 V on the test board. Signals that stay below about 2.5 V were never affected.</td></tr>
+<tr><td><b>Average</b></td><td>In the browser, over successive triggered captures with the same settings: after the n-th capture, <code>avg ← avg + (new − avg) / min(n, N)</code>. For the first N captures this is the exact mean; after that it is an exponential average where each new capture has weight 1/N.</td><td>Block mode only. Needs a stable trigger: an untriggered signal averages towards a flat line. Any settings change restarts it.</td></tr>
+<tr><td><b>ETS</b></td><td>In the browser, from one full-length record: period measurement and folding (section <a href="#acq-ets">3.7</a>).</td><td>Block mode and DMA engine only (otherwise Normal is used and the Acquire line says so). Repeating signals only.</td></tr>
+</table></div>
+
+<h3 id="acq-modes-h">Horizontal modes</h3>
+<p>Modelled on bench scopes, which offer the time modes Y-T (called Normal on some), X-Y and Roll:</p>
+<div class="scroll"><table>
+<tr><th>Mode</th><th>Behaviour</th><th>Limits</th></tr>
+<tr><td><b>Y-T</b></td><td>Triggered pictures, block or text acquisition. With <b>Auto roll</b> set, switches to rolling at and above that time/div (like the "Roll: Auto" choice on some bench scopes).</td><td>All time bases.</td></tr>
+<tr><td><b>Roll</b></td><td>Continuous streaming; the newest sample is at the right edge. The trigger, horizontal position, Peak detect and Average are not used. SINGLE records one screen and stops. Autoset returns to Y-T.</td><td>50 ms/div and slower; choosing Roll at a faster time base sets 50 ms/div. Bench scopes have similar limits: Rigol's DS2000A/DS4000 allow 200 ms/div to 1 ks/div and set 200 ms/div when Roll is turned on; Keysight's U2701A sets 500 ms/div.</td></tr>
+<tr><td><b>X-Y</b></td><td>The two chosen traces plotted against each other, from the same acquisition as Y-T (including Auto roll).</td><td>All time bases.</td></tr>
+</table></div>
+
+<h3 id="acq-trig">3.3 Trigger</h3>
+<p class="see" style="font-size:14px;color:var(--dim)">Concepts: <a href="fundamentals.html#trigger">the trigger</a> in Oscilloscope fundamentals.</p>
+<ul>
+<li><b>Edge detection with hysteresis.</b> A rising trigger arms when the signal goes below <i>level − h</i>, and fires at the first sample at or above <i>level</i>. Falling is the mirror image; Both accepts either. Because the firmware re-arms after an exactly repeatable delay, a periodic signal would otherwise hit the same edge first every time; so in RUN mode Both prefers the edge <em>opposite</em> to the previous capture's, as long as that edge occurs within one capture length (firmware 1.3.0; SINGLE takes whichever comes first). h is 12 mV at the pin (60 mV with Noise reject) in block mode, and 0.12 division (0.5 division with Noise reject) for text streams. <b>Level outside the ADC range</b> (browser 1.6.8): the browser converts the level to an ADC code with the calibration table; a level above full scale is sent as 4095×16 + h + 16 and a level below 0 V as −(h + 16), values no sample can reach, so the trigger never fires (Normal waits, Auto free-runs), as on a bench scope with the level above the signal. Before 1.6.8 such a level was clamped to code 4095 (or 0), and a clipped signal reaches that code, so it triggered on every edge with the level marker drawn above the trace. <b>Trigger source switched off</b> (browser 1.6.9): the source channel is still acquired, but not shown, as a bench scope still triggers on a channel that is not displayed; it shares the sample rate with the visible channels, and the trigger status adds "CHn hidden". Before 1.6.9 the board was told to trigger on the first channel that was on, so the picture was triggered by the wrong signal.</li>
+<li><b>Trigger point resolution.</b> analogRead engine: the trigger tests each stored point (in Peak mode its min/max band). DMA engine: the trigger tests every conversion of the trigger channel before averaging or decimation, like the trigger system of a bench scope, so it also works in Peak mode when a point's band straddles the level, and in Hi-Res mode on edges shorter than a point. The trigger point is the first stored point that shows the signal past the level: the point that contains the crossing if its value already does (Normal: the crossing was in its first conversion; Hi-Res: in the first half of its average), otherwise the next point. The browser then interpolates the exact crossing between that point and the one before (firmware 1.4.4; earlier versions could mark the point before the edge when D &gt; 1).</li>
+<li><b>Pre-trigger.</b> The firmware records continuously into a circular buffer and only accepts a trigger once the pre-trigger part is full, so the samples before the trigger are always real.</li>
+<li><b>Auto mode.</b> If no trigger comes within 0.6 screen widths (6 × time/div, at least 50 ms, at most 2 s) after the pre-trigger memory is full, the firmware captures anyway and sets the FORCED flag. The status bar shows <i>Auto</i> instead of <i>Trig'd</i>. 0.6 screens is long enough for any signal with two or more periods on screen. Text streams use the same, but at least 150 ms.<br>
+As on a bench scope, a signal that repeats more slowly than the Auto timeout gives a mix of triggered and forced pictures; use <b>Normal</b> mode for it, which waits for as long as it takes. (Firmware 1.4.0 stretched the timeout to the learned trigger spacing. That made Auto lock onto anything slow, including a potentiometer turned by hand, so firmware 1.4.1 returned to the fixed timeout above.)</li>
+<li><b>Trigger interpolation.</b> The firmware reports the first sample past the level. The browser finds where the signal crossed the level between that sample and the previous one (straight-line interpolation) and puts t = 0 exactly there. Without this, a triggered picture would jitter left-right by up to one sample period. Not applied to forced captures or Peak mode.</li>
+<li><b>Status.</b> The first badge shows the run control (RUN, SINGLE, STOP). The second shows the trigger status: <i>Trig'd</i> (pictures start at real triggers), <i>Auto</i> (Auto mode is capturing without triggers; Keysight shows this as "Auto?"), <i>Wait</i> (Normal or SINGLE waiting for a trigger), <i>Armed</i> (first capture after a settings change), <i>Roll</i> and <i>Stop</i>. The trigger status is taken from each capture's TRIG/FORCED flag.</li>
+<li><b>Autoset</b> (AUTO key) searches block-mode time bases (≤ 50 ms/div) for a repeating signal whose Amplitude (Top − Base) exceeds 100 mV. The ESP32's own noise is a few tens of mV peak-to-peak, so smaller "signals" are indistinguishable from it. When found, it sets about 2.5 periods per screen, the trigger level to the middle, rising edge, Auto mode, and fits the vertical scales. Otherwise it fits only the vertical scales and restores the original time base.</li>
+<li><b>Channel skew.</b> Channels are read one after another, t<sub>read</sub> apart. Traces are drawn shifted by that amount, so their timing on screen is correct. Math channels combine samples with the same index, i.e. readings taken up to (N<sub>ch</sub> − 1) × t<sub>read</sub> apart.</li>
+</ul>
+
+<h3 id="acq-rate">3.4 Update rate (frames per second)</h3>
+<p class="see" style="font-size:14px;color:var(--dim)">Concepts: <a href="fundamentals.html#mem-update">update rate</a> in Oscilloscope fundamentals.</p>
+<p>In block mode a picture can only be shown after the whole screen has been recorded, so a block-mode scope can never update faster than once per screen time (10 × time/div). Each update takes:</p>
+<span class="formula">pre-trigger part  +  wait for a trigger  +  post-trigger part  +  transfer
+= one screen time  +  (time to the next edge, or the Auto timeout if there is none)  +  bytes ÷ link speed</span>
+<div class="scroll"><table>
+<tr><th class="n">Time/div</th><th class="n">Screen</th><th class="n">With a trigger (periodic signal)</th><th class="n">No trigger (DC, Auto)</th></tr>
+<tr><td class="n">1 ms</td><td class="n">10 ms</td><td class="n">≈ 15–40 /s</td><td class="n">≈ 15 /s</td></tr>
+<tr><td class="n">10 ms</td><td class="n">100 ms</td><td class="n">≈ 5–9 /s</td><td class="n">≈ 6 /s</td></tr>
+<tr><td class="n">20 ms</td><td class="n">200 ms</td><td class="n">≈ 3–5 /s</td><td class="n">≈ 3 /s</td></tr>
+<tr><td class="n">50 ms</td><td class="n">500 ms</td><td class="n">≈ 1.5–2 /s</td><td class="n">≈ 1.2 /s</td></tr>
+</table></div>
+<p>That is why slow time bases feel sluggish in block mode, and why bench scopes switch to <b>roll mode</b> there: in roll mode samples stream continuously and the screen is redrawn about 25 times per second with whatever has arrived, so nothing waits for a full screen. The link speed hardly matters: a 1000-point capture takes about 22 ms on the wire at 921 600 baud, small next to the screen time. The status bar's frames/s is counted over one second and disappears below one frame per second.</p>
+
+<h3 id="acq-time">3.5 Timing accuracy</h3>
+<ul>
+<li><b>DMA engine:</b> the ADC is clocked by hardware: 160 MHz ÷ (32 × N) per conversion, from the board's crystal. There is no software timing in the sample clock, so no interrupt jitter. Whether every conversion arrives is checked by the start-up probe (section 3.6) and during each capture (lost results set the GAP flag).</li>
+<li><b>analogRead engine, block mode, not SLOW:</b> the sample clock is the CPU cycle counter (240 MHz from the board's crystal). The <em>average</em> interval is as accurate as the crystal (typically tens of ppm). Each sample waits for its exact cycle count, so errors do not accumulate, but an individual reading can be delayed when an interrupt runs (USB/serial, system tick). That delay has not been measured yet: <a href="verify.html#d3">verification test D3</a> checks it.</li>
+<li><b>Block mode, SLOW:</b> the interval is the measured average over the capture (elapsed µs ÷ points).</li>
+<li><b>Roll mode:</b> samples are scheduled on the 1 µs system timer and the browser assumes ideal spacing. A sample can be late by up to the time the loop spends sending a chunk.</li>
+<li><b>Text streams:</b> every line carries its own timestamp (ScopeProbe: microsecond timer at the moment of reading), so timing is as good as the sketch's clock.</li>
+</ul>
+
+<h3 id="acq-dma">3.6 The DMA engine (firmware 1.4.0 and later, Arduino core 3.x)</h3>
+<p>With <code>analogRead()</code> the CPU starts every conversion and waits for it, about 41 µs each (21.6 kSa/s on one channel). The ESP32 can also convert continuously in hardware: the SAR ADC's digital controller is clocked by the I2S0 peripheral, and the results go to memory by DMA while the CPU only processes them. The firmware uses ESP-IDF's continuous-mode driver (<code>esp_adc/adc_continuous.h</code>) for this. Acquire → <b>ADC</b> selects the engine: <i>DMA (fast)</i> or <i>analogRead</i>. Both use 12 bits and 11 dB attenuation and the same calibration table. Arduino core 2.x (ESP-IDF 4.4) has a different, older driver and keeps the analogRead engine only.</p>
+<h4>What the ESP-IDF 5.5 source and published reports establish</h4>
+<ul>
+<li><b>Sample clock.</b> On the ESP32 the driver sets the I2S master clock to 32 × the sample rate F, divided from the 160 MHz PLL with a fractional divider. The firmware only uses F = 5 MHz ÷ N for whole numbers N (250 … 3: 20 kSa/s … 1.667 MSa/s), where the divider is exact, so there is no fractional-divider jitter. The driver accepts 20 kSa/s to 2 MSa/s.</li>
+<li><b>Data format.</b> Each conversion is a 16-bit word: bits 15…12 = ADC1 channel number, bits 11…0 = code. The channel tag lets the firmware check that every result belongs where it expects it.</li>
+<li><b>Word order.</b> In 16-bit mono mode the ESP32's I2S stores each pair of 16-bit words swapped, and the silicon cannot change that (Espressif staff on the <a href="https://esp32.com/viewtopic.php?t=11023" target="_blank" rel="noopener">ESP32 forum</a>). The driver configures this mode and does not reorder. Undone pairs would put every other sample in the wrong place, which looks like jagged steps on fast edges. The probe below detects the order from the channel tags; the firmware swaps the pairs back.</li>
+<li><b>Lost conversions.</b> The ESP32's ADC controller has a "conversion limit" that made early ESP-IDF 5 versions skip conversions (2 out of every 11; <a href="https://github.com/espressif/esp-idf/issues/10612" target="_blank" rel="noopener">esp-idf issue 10612</a>). The fix (in ESP-IDF 5.5, used by Arduino core 3.3.x) clears the limit 60 µs after starting. The probe measures the delivered rate, which would show any loss that remains.</li>
+<li><b>Conversion speed.</b> The driver runs the SAR clock at 80 MHz ÷ 16 = 5 MHz. How many conversions per second that sustains on the ESP32 is not documented clearly, and published reports disagree (from about 1 MSa/s to failures above 1.3 MSa/s). This is why the firmware measures it. On the test board it was <b>250 kSa/s</b>, i.e. 20 SAR clock cycles per conversion: at 500 kSa/s and above the requested rate was still delivered, but 50–83 % of the results were repeats of the previous channel (conversions that had not finished), so those rates fail. Lowering the driver's SAR clock divider might be faster, but its accuracy is unknown and the firmware does not do it.</li>
+</ul>
+<h4>Start-up probe</h4>
+<p>At start-up (about 0.5 s) the firmware runs a three-channel pattern (GPIO 36, 39, 32; nothing needs to be connected) at each of 40 k, 100 k, 250 k, 500 k, 1 M, 1.25 M and 1.667 MSa/s (a rate whose start delivers nothing within 100 ms is started once more), and records:</p>
+<ul>
+<li><b>delivered rate</b>: results received over at least 10 conversion frames ÷ the time they took;</li>
+<li><b>bad results</b>: channel tags that are not in the pattern;</li>
+<li><b>repeated results</b>: the same channel twice in a row. With a three-channel pattern this cannot happen if every conversion completes, so it shows conversions the ADC did not finish in time;</li>
+<li><b>overflows</b> of the driver's buffer, and which word order (raw or pair-swapped) makes the tags follow the pattern.</li>
+</ul>
+<p>A rate passes when the delivered rate is within 2 % of nominal, with fewer than 1 % bad and 1 % repeated results and no overflow. The engine's maximum is the fastest rate up to which every rate passed. The result is in the hello frame (<code>dma</code>, section 10.3) and in a text line in the log, for example, from the test board: <code>dma probe: 40000:ok 100000:ok 250000:ok 500000:FAIL(rate 500000 dup 500 bad 0) … -&gt; max 250000 Sa/s, words swapped</code> (dup and bad are per thousand). If no rate passes, the DMA engine is off and the ADC selector is disabled.</p>
+<h4>From conversions to points</h4>
+<p>For the point rate the browser asks for, the firmware chooses N (ADC rate) and D (conversions per channel per point) so that N × D × N<sub>ch</sub> ≈ 5 MHz ÷ rate, within 0.2 % where possible; the frame header carries the exact point interval N × D × N<sub>ch</sub> ÷ 5 MHz, and the reply to CFG reports F and D.</p>
+<div class="scroll"><table>
+<tr><th>Acquire mode</th><th>ADC rate chosen</th><th>Point value</th></tr>
+<tr><td>Normal</td><td>The slowest that gives the point rate (largest N), but never below 40 kSa/s (N ≤ 125; see the start failures below)</td><td>The first conversion of each group of D. Like sampling at the point rate: aliasing behaves as on any sampling scope.</td></tr>
+<tr><td>Hi-Res</td><td>The fastest (smallest N)</td><td>The average of all D conversions, in millivolts (1.4.5): noise falls by about √D, and content faster than the point rate is averaged away.</td></tr>
+<tr><td>Peak</td><td>The fastest</td><td>The smallest and largest of the D conversions (every conversion is inspected; nothing between points is missed at the ADC rate).</td></tr>
+<tr><td>Average</td><td>As Normal</td><td>As Normal; the browser averages successive captures.</td></tr>
+</table></div>
+<p>Examples, one channel, probe maximum 250 kSa/s (N = 20 or more), worked out with the firmware's planning loop:</p>
+<div class="scroll"><table>
+<tr><th>Request</th><th class="n">N</th><th class="n">ADC rate</th><th class="n">D</th><th>Point rate</th></tr>
+<tr><td>Normal, 5 µs/div (fastest)</td><td class="n">20</td><td class="n">250 kSa/s</td><td class="n">1</td><td>250 kSa/s exactly</td></tr>
+<tr><td>Hi-Res, 1 ms/div (1000 points → 100 kSa/s)</td><td class="n">25</td><td class="n">200 kSa/s</td><td class="n">2</td><td>100 kSa/s exactly</td></tr>
+<tr><td>Hi-Res, 10 ms/div (10 kSa/s)</td><td class="n">20</td><td class="n">250 kSa/s</td><td class="n">25</td><td>10 kSa/s exactly</td></tr>
+<tr><td>Roll Hi-Res, 2 kSa/s</td><td class="n">20</td><td class="n">250 kSa/s</td><td class="n">125</td><td>2 kSa/s exactly</td></tr>
+<tr><td>Roll Normal, 2 kSa/s</td><td class="n">125</td><td class="n">40 kSa/s</td><td class="n">20</td><td>2 kSa/s exactly</td></tr>
+<tr><td>Normal, 10–100 ms/div (Memory auto: 23.04 kSa/s)</td><td class="n">31</td><td class="n">161.3 kSa/s</td><td class="n">7</td><td>23 041 Sa/s (0.01 % fast)</td></tr>
+<tr><td>Normal, 5 ms/div (27.64 kSa/s)</td><td class="n">90</td><td class="n">55.6 kSa/s</td><td class="n">2</td><td>27 778 Sa/s (0.5 % fast: 181 is prime, so no exact pair under the floor)</td></tr>
+<tr><td>Normal, 138.2 kSa/s (deep memory at 1 ms/div)</td><td class="n">36</td><td class="n">138.9 kSa/s</td><td class="n">1</td><td>138.9 kSa/s (0.5 % fast: the nearest exact rate)</td></tr>
+</table></div>
+<h4>Losses during a capture</h4>
+<p>Each capture discards the first 64 results after starting the ADC. If results are lost before the trigger (driver buffer overflow, or a channel tag out of sequence), the capture restarts, up to three times; after that, or after the trigger, the frame is sent with the GAP flag and the browser writes a line in the log. In roll mode the point counter is reset from the clock after a loss, so the time axis stays correct, and the chunk carries the GAP flag.</p>
+<h4>Start failures at slow ADC clocks (firmware 1.4.3)</h4>
+<p>On the test board the DMA engine stopped after a few captures at 10 ms/div and slower (firmware 1.4.0–1.4.1); the capture then waited for ever, in Auto too. Measured with firmware 1.4.2 (every stall logged): the ADC sometimes <i>does not start at all</i> after <code>adc_continuous_start()</code> (0 results, every time), and how often depends on the ADC clock and on how long the ADC was idle before (the frame transfer):</p>
+<div class="scroll"><table><tr><th>ADC clock</th><th class="n">Short captures (1000 points, ADC idle ≈ 20 ms)</th><th class="n">Long captures (0.5 s, idle 0.1–0.5 s)</th></tr>
+<tr><td>20.0 kHz</td><td class="n">48 % of starts</td><td class="n">—</td></tr>
+<tr><td>20.8 kHz</td><td class="n">32 %</td><td class="n">—</td></tr>
+<tr><td>21.7 kHz</td><td class="n">0.4 %</td><td class="n">—</td></tr>
+<tr><td>23.0 kHz</td><td class="n">0 of 710</td><td class="n">76 % (3–11 % in the D2 runs)</td></tr>
+<tr><td>27.6 kHz</td><td class="n">0 of 850</td><td class="n">0 of 112 (0 of 299 at 5 ms/div)</td></tr>
+<tr><td>31–100 kHz</td><td class="n">0 of 4800</td><td class="n">0 of 413 (33, 40, 50 kHz)</td></tr></table></div>
+<p>So firmware 1.4.3 never runs the ADC below 40 kSa/s: slower point rates take every D-th conversion (table above), which keeps the timing exact. The start-up probe begins at 40 kSa/s and retries a rate once if its start delivers nothing. With 1.4.3 the same D2 test ran 1320 captures at 5–100 ms/div with no stall. Why the chip fails at slow clocks is not known; it is close to the driver's 20 kSa/s minimum.</p>
+<h4>No-data watchdog (firmware 1.4.2)</h4>
+<p>The watchdog stays as a safety net. The firmware treats 10 conversion frames without a result (at least 100 ms) as a stall and recovers in steps, each written to the log as <code>dma: no results for … ms (…, F=… Hz, N results so far); step [total]</code>:</p>
+<table><tr><th>Stalls in a row</th><th>Action</th></tr>
+<tr><td>1, 2</td><td>Stop and start the ADC; the capture starts again (roll: continues after a GAP)</td></tr>
+<tr><td>3</td><td>Load the configuration again</td></tr>
+<tr><td>4</td><td>Delete and recreate the driver</td></tr>
+<tr><td>5</td><td>Switch to analogRead and report <code>err dma: …</code> (a toast). Any new setting from the browser tries DMA again.</td></tr></table>
+<p>A good capture resets the count. <i>N results so far</i> tells the two cases apart: 0 = the ADC did not start delivering; more = it stopped partway.</p>
+<h4>Hardware results</h4>
+<p>On the test board (ESP32-D0WD, Arduino core 3.3.12, firmware 1.4.0): the probe gave 250 kSa/s with swapped word pairs in three runs (<a href="verify.html#b4">B4</a>); DC readings agreed with the analogRead engine (<a href="verify.html#c3d">C3d</a>); a 10 kHz square read 10.00 kHz (σ 0) and 50 % duty with clean, in-order samples, and its Rise read 3.2 µs = 0.8 sample intervals, which is what an edge faster than one sample gives (<a href="verify.html#d6">D6</a>). Your chip may differ, so the probe stays. The ADC's analogue input has since been measured (firmware-independent test, 2026-11-27): see section 11.</p>
+
+<h3 id="acq-ets">3.7 Equivalent-time sampling (ETS, app 1.7.0; drift following 1.8.0)</h3>
+<p class="see" style="font-size:14px;color:var(--dim)">Concepts: <a href="fundamentals.html#ets">equivalent-time sampling</a> in Oscilloscope fundamentals.</p>
+<p>Acquire → <b>ETS</b> rebuilds one period of a repeating signal from many periods of one long record. Everything is done in the browser (<code>js/dsp.js</code>: <code>etsPeriod</code>, <code>etsFold</code>, <code>etsBins</code>, <code>etsAlign</code>, <code>etsSpread</code>); the firmware is unchanged. Self-test group "Equivalent-time sampling" checks it against exact synthetic signals.</p>
+<ol>
+<li><b>Record.</b> CFG with rate = DMA maximum ÷ N<sub>ch</sub> and points = memory ÷ N<sub>ch</sub> (one channel: 250 kSa/s, 24 000 points, 96 ms), whatever the time base. Trigger mode as set (Auto/Normal/Single); pre-trigger 50 %. Records with lost samples (F_GAP) are not folded.</li>
+<li><b>Crossings.</b> On the trigger source: every crossing of the trigger level in the trigger direction (Both = rising), armed below level − h, h = 15 mV (60 mV with Noise reject) at the pin, interpolated linearly between the two readings around the crossing. Fewer than 2 → <i>level outside</i>; fewer than 21 → <i>too few periods</i>.</li>
+<li><b>Coarse period.</b> Median gap m between crossings; m &lt; 2.5 readings → <i>signal too fast</i>. P₀ = mean of the gaps within 0.6 m … 1.4 m (missed or extra crossings excluded).</li>
+<li><b>Line fit.</b> Each crossing gets a cycle number k = round((c − c₀) ÷ P₀); least-squares line c = a + P·k, refitted once without crossings more than max(3σ, 0.75 readings) off. Residual σ ≥ 0.25 P → <i>not repeating</i>. Standard error of P: s<sub>P</sub> = σ√(12/N) ÷ (k<sub>last</sub> − k<sub>first</sub>).</li>
+<li><b>Refinement.</b> 4 rounds of 33 candidate periods within ±max(6 s<sub>P</sub>, 0.2 ppm × P), shrinking ×6 per round, scored by the within-bin variance per degree of freedom of the folded record (B = n ÷ 8, 64 … 2048 bins): Σ<sub>bins</sub> Σ(v − mean)² ÷ (n − filled bins). Candidates are tried from the centre outwards and must be better by a factor 1 − 10⁻⁶ to win, so a noise-free locked signal keeps its measured period. The search is kept narrow because slow drift in a record otherwise pulls a locked signal to a period that spreads its readings.</li>
+<li><b>Repeat check.</b> All readings sorted by phase; spread = 1.4826 × median |difference of neighbours| ÷ √2 (≈ the RMS noise if the signal repeats; edges are ignored by the median). Spread &gt; 6 mV and &gt; 0.25 × the record's AC RMS → <i>not repeating</i> (picture still drawn).</li>
+<li><b>Bins.</b> Wanted bins per period = 2000 × T ÷ T<sub>screen</sub>, at least ⌈P⌉ (never coarser than the real readings), at most n ÷ 4. Reduced in steps of 0.8 until ≥ 95 % of the bins receive a reading (<code>etsBins</code>, pure arithmetic on frac(k ÷ P)). The finest fillable count for n ÷ 4 decides <i>locked, little gain</i>: fewer than 3 × P positions per period.</li>
+<li><b>Drift following (1.8.0).</b> A source with an RC oscillator (the board's DAC sine, a 555) does not keep one period for 96 ms (100–250 ppm seen), which smears a fold made with one P. <code>etsTrack</code>: cycle numbers from the gaps between crossings (gaps that are not a whole number of periods ± 0.3 are skipped); each crossing time is replaced by a straight-line fit through its 13 nearest neighbours (±6, averaging the noise of single interpolated crossings); a reading between two smoothed crossings gets the matching fraction of that cycle, and its phase is the fractional part. <code>etsDrift</code> folds the record both ways (B = n ÷ 8 bins, within-bin variance per degree of freedom) and uses the tracked phases only if their spread is below 0.7 × that of the single period; a steady square wave (edges faster than the readings make single crossings meaningless) always stays on one period (tracked / single spread 10<sup>5</sup>–10<sup>7</sup> × on the recorded squares). The Acquire line reports the frequency change between the first and last quarter. The repeat check, bin count and fold below then use the tracked phases (a channel's skew is added as skew ÷ P cycles). Test board, DAC sine 5 / 20 / 50 / 100 kHz: neighbour spread 10 / 26 / 35 / 55 mV → 2 / 4 / 7 / 13 mV; bin spread 20 / 81 / 130 / 95 mV → 10 / 13 / 18 / 26 mV.</li>
+<li><b>Fold.</b> Reading k of channel slot s goes to bin ⌊B · frac((k + s · skew ÷ Δt) ÷ P)⌋; each bin shows the mean of its readings; empty bins are interpolated linearly between their neighbours.</li>
+<li><b>Align and draw.</b> On the folded source: from its lowest bin (highest for falling) forward to the first crossing of the level, interpolated: that phase is t = 0 (none → <i>level outside</i>, status Auto). The period is repeated across the screen on a uniform grid of step T ÷ B (shown as Sa = B ÷ T, marked ETS). Above 300 000 points (time base far slower than the period) the plain record is shown instead.</li>
+</ol>
+<p><b>Limits:</b> repeating signals only; ≥ 20 periods per record (≳ 210 Hz); below half the sample rate (the period is measured from the readings, so an aliased signal is folded at its alias period without warning; refused below 2.5 readings per period); edges no faster than the input RC; jitter widens edges by about its own size; 1–2 updates per second; DMA engine only.</p>
+<p><b>Measured on the test board</b> (GPIO25 → 1 kΩ → GPIO34, one channel, 250 kSa/s, app 1.7.0–1.8.0). Square waves from the generator:</p>
+<div class="scroll"><table>
+<tr><th>Signal</th><th>Period found</th><th>Step</th><th>Rise 10–90 %</th><th>Status</th></tr>
+<tr><td>Normal mode, 20.011 kHz, 5 µs/div</td><td>—</td><td class="n">4 µs (real)</td><td class="n">3.2 µs (one jump)</td><td>—</td></tr>
+<tr><td>ETS, 20 011 Hz</td><td class="n">49.975 µs (20.0100 kHz), ±0.2 ppm record to record</td><td class="n">25 ns</td><td class="n">26.7–27.9 ns</td><td>Trig'd</td></tr>
+<tr><td>ETS, 30 901 Hz, 100 ns/div</td><td class="n">32.363 µs (30.900 kHz)</td><td class="n">10.5 ns</td><td class="n">27.2 / 32.2 ns</td><td>Trig'd</td></tr>
+<tr><td>ETS, 19 391 / 15 451 Hz</td><td></td><td class="n">26 ns</td><td class="n">33.5 ns</td><td>Trig'd</td></tr>
+<tr><td>ETS, 10 013 Hz</td><td></td><td class="n">39 ns</td><td class="n">31 ns</td><td>Trig'd (near-locked)</td></tr>
+<tr><td>ETS, 50 021 Hz</td><td class="n">19.988 µs (50.031 kHz)</td><td class="n">25 ns</td><td class="n">40.5 ns</td><td>Trig'd</td></tr>
+<tr><td>ETS, 2 011 Hz</td><td></td><td class="n">83 ns</td><td class="n">193 ns (bin-limited)</td><td>Trig'd</td></tr>
+<tr><td>ETS, 10 000 Hz (exact)</td><td class="n">100.000 µs</td><td class="n">≈ 4.5 µs (22 positions)</td><td>—</td><td>locked, little gain</td></tr>
+<tr><td>ETS, 50 000 Hz (exact)</td><td class="n">20.000 µs</td><td class="n">5 positions</td><td>—</td><td>locked, little gain</td></tr>
+<tr><td>ETS, 21 737 Hz</td><td class="n">46.000 µs (21 739.1 Hz = 2/23 of 250 kHz)</td><td class="n">20 positions</td><td>—</td><td>locked, little gain</td></tr>
+</table></div>
+<p>Sine from the DAC (amplitude ±0.8 V, firmware 1.5.0, app 1.8.0):</p>
+<div class="scroll"><table>
+<tr><th>Requested</th><th>Frequency found</th><th>Readings per period</th><th>Normal: Pk-Pk</th><th>ETS: Pk-Pk</th><th>Neighbour spread, one period → drift following</th><th>Bin spread (offline)</th></tr>
+<tr><td class="n">1 kHz</td><td class="n">914.5 Hz</td><td class="n">273</td><td class="n">1.593 V</td><td>—</td><td class="n">2.1 mV (not always tracked)</td><td>—</td></tr>
+<tr><td class="n">5 kHz</td><td class="n">4 962.5 Hz</td><td class="n">50</td><td>—</td><td class="n">1.568 V</td><td class="n">10 → 2.1 mV</td><td class="n">20 → 10 mV</td></tr>
+<tr><td class="n">20 kHz</td><td class="n">19 984 Hz</td><td class="n">12.5</td><td>—</td><td class="n">1.568 V</td><td class="n">26 → 4.1 mV</td><td class="n">81 → 13 mV</td></tr>
+<tr><td class="n">50 kHz</td><td class="n">49 901 Hz</td><td class="n">5.0</td><td class="n">1.465 V (peaks missed)</td><td class="n">1.565 V</td><td class="n">35 → 7.2 mV</td><td class="n">130 → 18 mV</td></tr>
+<tr><td class="n">100 kHz</td><td class="n">99 945 Hz</td><td class="n">2.50</td><td>—</td><td class="n">1.552 V</td><td class="n">55 → 13 mV</td><td class="n">95 → 26 mV</td></tr>
+<tr><td class="n">120 kHz</td><td>(≈ 119.9 kHz expected)</td><td class="n">&lt; 2.5</td><td>—</td><td>refused: "signal too fast"</td><td>—</td><td>—</td></tr>
+</table></div>
+<p>Drift of the DAC's RC oscillator within one 96 ms record: 100–290 ppm (later records +21, +48, −117, −159 ppm), wander 230–450 ns RMS. DAC mid-scale glitch: 0.2–0.3 V deep, ≈ 0.3–0.5 µs wide, once per cycle on the falling half (raw 1 kHz readings −376 / −209 / −325 mV at phase 0.500). Steady squares are never tracked (tracked/single fold spread 10<sup>5</sup>–10<sup>7</sup>, or ≈ 1).</p>
+
+<!-- ============================================================ 4 -->
+<h2 id="meas">4. Measurements</h2>
+<p class="see" style="font-size:14px;color:var(--dim)">Concepts: <a href="fundamentals.html#meas">automatic measurements</a> in Oscilloscope fundamentals.</p>
+<h3 id="meas-def">4.1 Definitions</h3>
+<p>All measurements use the displayed samples (section 2) that lie inside the screen's time window: v<sub>1</sub> … v<sub>n</sub> at times t<sub>1</sub> … t<sub>n</sub>. Gaps (NaN) are skipped. Source code: <code>DSP.measure</code> in <code>js/dsp.js</code>.</p>
+<div class="scroll"><table>
+<tr><th>Name</th><th>Formula / method</th><th>Unit</th></tr>
+<tr><td>Max, Min</td><td>Largest and smallest sample.</td><td>V</td></tr>
+<tr><td>Pk-Pk</td><td>Max − Min.</td><td>V</td></tr>
+<tr><td>Mean</td><td>(1/n) Σ v<sub>i</sub>. Each sample counts equally (assumes even sample spacing, which holds in block and roll mode).</td><td>V</td></tr>
+<tr><td>RMS</td><td>√( (1/n) Σ v<sub>i</sub>² ). Includes the DC part.</td><td>V</td></tr>
+<tr><td>AC RMS</td><td>√( (1/n) Σ v<sub>i</sub>² − Mean² ). The RMS of the signal with its DC removed (the population standard deviation). For a sine of amplitude A: A / √2.</td><td>V</td></tr>
+<tr><td>Top, Base</td><td>A histogram of the samples is made with 100 equal bins between Min and Max. Top = average of the samples in the fullest bin of the upper half, provided that bin holds at least 3 × the average count of the upper-half bins (i.e. there is a clear flat level). Otherwise Top = Max. Base: the same for the lower half, otherwise Min.</td><td>V</td></tr>
+<tr><td>Amplitude</td><td>Top − Base.</td><td>V</td></tr>
+<tr><td>Edges (used below)</td><td>Crossings of the middle level m = (Top + Base)/2, with hysteresis h = max(10 % of Amplitude, 2 % of Pk-Pk): an edge counts only after the signal has gone past m ± h. The crossing time is interpolated linearly between the two samples around m.</td><td>—</td></tr>
+<tr><td>Period</td><td>(last rising edge − first rising edge) ÷ (number of rising edges − 1); falling edges are used if there are fewer than two rising ones. Needs at least two edges of the same kind on screen, so show two or more periods.</td><td>s</td></tr>
+<tr><td>Frequency</td><td>1 / Period.</td><td>Hz</td></tr>
+<tr><td>+Width</td><td>Average time from each rising edge to the next falling edge (only pairs closer than 1.5 periods).</td><td>s</td></tr>
+<tr><td>−Width</td><td>Period − +Width.</td><td>s</td></tr>
+<tr><td>Duty</td><td>+Width ÷ Period.</td><td>%</td></tr>
+<tr><td>Rise</td><td>Time from the first upward crossing of Base + 10 % × Amplitude to the following crossing of Base + 90 % × Amplitude (first edge on screen only). For an RC charge that settles fully: τ × ln 9 ≈ 2.197 τ. If the voltage does not settle (half-period shorter than about 5 τ), Top and Base are not the final levels and the result is shorter.</td><td>s</td></tr>
+<tr><td>Fall</td><td>The same from 90 % down to 10 %.</td><td>s</td></tr>
+<tr><td>Area</td><td>Σ ½ (v<sub>i</sub> + v<sub>i−1</sub>) (t<sub>i</sub> − t<sub>i−1</sub>): the integral ∫ v dt across the screen by the trapezoid rule. Area below 0 V counts negative.</td><td>V·s</td></tr>
+</table></div>
+<p>For math channels the unit is the channel's unit (for example A instead of V, A·s for Area).</p>
+
+<h3 id="meas-stats">4.2 Statistics and readout rate</h3>
+<p>With <b>Statistics</b> ticked, each measurement also shows, over many acquisitions:</p>
+<div class="scroll"><table>
+<tr><th>Symbol</th><th>Meaning</th></tr>
+<tr><td>μ</td><td>Mean of all values so far.</td></tr>
+<tr><td>σ</td><td>Sample standard deviation: √( Σ (x − μ)² / (n − 1) ). How much the reading scatters from one acquisition to the next. Roughly two thirds of readings fall within μ ± σ if the scatter is random.</td></tr>
+<tr><td>min, max</td><td>Smallest and largest value so far.</td></tr>
+<tr><td>n</td><td>Number of values.</td></tr>
+</table></div>
+<ul>
+<li>One value is added per new acquisition in block mode, and per screen update with new data in roll and text modes.</li>
+<li>The statistics restart by themselves whenever something that changes the numbers changes: time/div, position, channel or math settings, acquisition mode, trigger, source. <b>Reset</b> restarts them by hand. Nothing is added while stopped.</li>
+<li>The mean and σ are computed with Welford's running method, which stays accurate over millions of values.</li>
+</ul>
+<p><b>Readout rate</b> sets how often the numbers on screen refresh: live (every update), 4 per second (default) or once per second, as on a bench scope. Only the display is slowed: statistics still collect every acquisition, and a stopped scope updates immediately.</p>
+
+<h3 id="meas-maxmin">4.3 Why Max and Min jump, and what to use instead</h3>
+<p>Max and Min are single samples: the most extreme reading in the capture. Every capture contains different noise, so the most extreme sample changes every time, and with the ESP32's few millivolts of noise and occasional DNL steps these numbers move constantly. Bench scopes behave the same way. That is expected, not a fault. Options:</p>
+<ul>
+<li>For the level of a pulse or square wave, use <b>Top</b>, <b>Base</b> and <b>Amplitude</b>: they come from the most common levels and ignore spikes.</li>
+<li>For a steady reading, tick <b>Statistics</b> and read <b>μ</b>. σ tells you how much a single reading can be trusted.</li>
+<li>To reduce the noise itself: Acquire <b>Hi-Res</b> (any signal) or <b>Average</b> (repetitive, triggered signals), or BW limit. These make Max/Min steadier because they remove the noise that causes the jumps.</li>
+<li>Use Max/Min when you <em>want</em> the extremes: overshoot, spikes, worst-case ripple, ideally with Acquire <b>Peak</b>.</li>
+</ul>
+
+<!-- ============================================================ 5 -->
+<h2 id="math">5. Math channel language</h2>
+<p>A math channel (M1–M4) evaluates one expression for every sample index i of the record, producing a new trace. Constants are evaluated once. Source: <code>DSP.compileMath</code> and <code>DSP.parseConstants</code> in <code>js/dsp.js</code>. Every function below is checked by the <a href="tests.html">self-test</a>.</p>
+
+<h3 id="math-names">5.1 Names</h3>
+<div class="scroll"><table>
+<tr><th>Name</th><th>Value at sample i</th><th>Unit</th></tr>
+<tr><td><code>v1 … v4</code></td><td>Displayed value of CH1–CH4 (after probe, invert, BW limit and coupling).</td><td>channel unit</td></tr>
+<tr><td><code>dv1 … dv4</code></td><td>Time derivative dv/dt of that channel (section 5.4).</td><td>unit / s</td></tr>
+<tr><td><code>iv1 … iv4</code></td><td>Running integral ∫ v dt, zero at the left edge of the screen (section 5.4).</td><td>unit · s</td></tr>
+<tr><td><code>t</code></td><td>Time of the sample in seconds. 0 = the trigger point (block mode and triggered text streams), the newest sample (roll mode), or the frozen reference (stopped).</td><td>s</td></tr>
+<tr><td><code>m1 … m3</code></td><td>Result of an earlier math channel: M2 may use <code>m1</code>; M4 may use <code>m1</code>–<code>m3</code>.</td><td>that channel's unit</td></tr>
+<tr><td><code>freq1</code>, <code>pp2</code>, <code>mean3</code>, <code>freq_m1</code> …</td><td>Live readings: the numbers of the Measure list, as a constant for the whole record (section 5.8).</td><td>that reading's unit</td></tr>
+<tr><td><code>PI</code>, <code>pi</code>, <code>E</code></td><td>π = 3.14159…, e = 2.71828…</td><td>—</td></tr>
+<tr><td>your constants</td><td>From the constants box (section 5.5).</td><td>—</td></tr>
+</table></div>
+<p>A channel that is not recorded (switched off and not the trigger source; a hidden trigger source is still recorded and keeps its values), or has no data, reads as NaN ("not a number"), and NaN results are simply not drawn. Names are case-sensitive: <code>V1</code> and <code>e</code> are unknown.</p>
+
+<h3 id="math-ops">5.2 Numbers and operators</h3>
+<p>Numbers: <code>12</code>, <code>1.5</code>, <code>.5</code>, <code>1e-3</code>, <code>2.2E6</code>. There are no SI suffixes: write <code>10e3</code>, not <code>10k</code>.</p>
+<div class="scroll"><table>
+<tr><th>Priority</th><th>Operators</th><th>Meaning</th></tr>
+<tr><td class="n">1 (first)</td><td><code>( )</code>, <code>f(…)</code></td><td>Brackets, function calls</td></tr>
+<tr><td class="n">2</td><td><code>^</code> or <code>**</code></td><td>Power. Groups from the right: <code>2^3^2</code> = 2<sup>9</sup> = 512.</td></tr>
+<tr><td class="n">3</td><td><code>-x</code>, <code>+x</code>, <code>!x</code></td><td>Negative, positive, not. A minus directly in front of a power is ambiguous and is rejected: write <code>-(v1^2)</code> or <code>(-v1)^2</code>.</td></tr>
+<tr><td class="n">4</td><td><code>*</code> <code>/</code> <code>%</code></td><td>Multiply, divide, remainder (<code>7 % 3</code> = 1). Division by zero gives Infinity, which is not drawn.</td></tr>
+<tr><td class="n">5</td><td><code>+</code> <code>-</code></td><td>Add, subtract</td></tr>
+<tr><td class="n">6</td><td><code>&lt;</code> <code>&lt;=</code> <code>&gt;</code> <code>&gt;=</code></td><td>Comparisons: result 1 (true) or 0 (false)</td></tr>
+<tr><td class="n">7</td><td><code>==</code> <code>!=</code></td><td>Equal, not equal (exact; rarely useful with measured values)</td></tr>
+<tr><td class="n">8</td><td><code>&amp;&amp;</code></td><td>And</td></tr>
+<tr><td class="n">9</td><td><code>||</code></td><td>Or</td></tr>
+<tr><td class="n">10 (last)</td><td><code>c ? a : b</code></td><td>If c is non-zero then a, else b. Example: <code>v1 &gt; 1.65 ? 3.3 : 0</code> (a comparator).</td></tr>
+</table></div>
+<p>Write the multiplication sign: <code>2*v1</code>, not <code>2v1</code> or <code>2 v1</code> (both are rejected).</p>
+
+<h3 id="math-fn">5.3 Functions</h3>
+<p>Angles are in <b>radians</b> (multiply degrees by <code>PI/180</code>).</p>
+<div class="scroll"><table>
+<tr><th>Function</th><th>Result</th><th>Example</th></tr>
+<tr><td><code>sin(x)</code> <code>cos(x)</code> <code>tan(x)</code></td><td>Sine, cosine, tangent</td><td><code>sin(PI/2)</code> = 1</td></tr>
+<tr><td><code>asin(x)</code> <code>acos(x)</code> <code>atan(x)</code></td><td>Inverses (radians). asin/acos need −1 ≤ x ≤ 1, otherwise NaN.</td><td><code>atan(1)</code> = 0.785</td></tr>
+<tr><td><code>atan2(y, x)</code></td><td>Angle of the point (x, y), −π … π. Use it for phase from two signals.</td><td><code>atan2(1, -1)</code> = 2.356</td></tr>
+<tr><td><code>sinh cosh tanh</code></td><td>Hyperbolic functions</td><td><code>cosh(0)</code> = 1</td></tr>
+<tr><td><code>exp(x)</code></td><td>e<sup>x</sup></td><td><code>exp(-t/tau)</code>: an RC decay</td></tr>
+<tr><td><code>log(x)</code></td><td><b>Natural</b> logarithm ln x (not base 10!)</td><td><code>log(E)</code> = 1</td></tr>
+<tr><td><code>log10(x)</code> <code>log2(x)</code></td><td>Base-10 and base-2 logarithms</td><td><code>log10(1000)</code> = 3</td></tr>
+<tr><td><code>sqrt(x)</code> <code>cbrt(x)</code></td><td>Square root (NaN below 0), cube root (keeps the sign)</td><td><code>cbrt(-27)</code> = −3</td></tr>
+<tr><td><code>abs(x)</code></td><td>|x|. Full-wave rectifier: <code>abs(v1)</code></td><td><code>abs(-2.5)</code> = 2.5</td></tr>
+<tr><td><code>sign(x)</code></td><td>−1, 0 or 1</td><td><code>sign(-3)</code> = −1</td></tr>
+<tr><td><code>floor(x)</code> <code>ceil(x)</code></td><td>Round down / up to a whole number</td><td><code>floor(-2.5)</code> = −3</td></tr>
+<tr><td><code>round(x)</code></td><td>Nearest whole number; halves go up (towards +∞)</td><td><code>round(-2.5)</code> = −2</td></tr>
+<tr><td><code>trunc(x)</code></td><td>Drop the fraction (towards zero)</td><td><code>trunc(-2.7)</code> = −2</td></tr>
+<tr><td><code>min(a, b, …)</code> <code>max(a, b, …)</code></td><td>Smallest / largest of any number of arguments</td><td><code>max(v1, v2)</code></td></tr>
+<tr><td><code>pow(x, y)</code></td><td>x<sup>y</sup> (same as <code>x^y</code>)</td><td><code>pow(2, 10)</code> = 1024</td></tr>
+<tr><td><code>hypot(a, b, …)</code></td><td>√(a² + b² + …)</td><td><code>hypot(3, 4)</code> = 5</td></tr>
+<tr><td><code>clip(x, lo, hi)</code></td><td>x limited to lo … hi</td><td><code>clip(v1, 0, 3.3)</code></td></tr>
+<tr><td><code>sq(x)</code></td><td>x²</td><td><code>sq(v1)/R</code>: power</td></tr>
+<tr><td><code>db(x)</code></td><td>20 · log10 |x|: a <em>voltage</em> ratio in dB. For a power ratio use <code>10*log10(x)</code>.</td><td><code>db(v2/v1)</code>: gain</td></tr>
+<tr><td><code>step(x)</code></td><td>1 if x &gt; 0, otherwise 0 (also 0 at x = 0)</td><td><code>3.3*step(t)</code>: a step at the trigger</td></tr>
+</table></div>
+
+<h3 id="math-calc">5.4 Derivative and integral</h3>
+<p class="see" style="font-size:14px;color:var(--dim)">Concepts: <a href="fundamentals.html#math-deriv">the derivative and the integral</a> in Oscilloscope fundamentals.</p>
+<p><b>dv/dt</b> (<code>dv1</code> … <code>dv4</code>) is the slope of the straight line that best fits (least squares) the samples i − w … i + w, where w is the <b>d/dt window</b> setting (1–64 samples, default 3):</p>
+<span class="formula">dv/dt(i) = Σ (t_j − t̄)(v_j − v̄) / Σ (t_j − t̄)²     over j = i−w … i+w</span>
+<ul>
+<li>Exact for straight lines and parabolas (the self-test checks this).</li>
+<li>At the first and last w samples of the record the window is cut short, so those values are less accurate.</li>
+<li>The window is a number of <em>samples</em>, so its length in time is 2w × sample interval and changes with time/div.</li>
+<li><b>It smooths.</b> For a sine wave whose period is P, the derivative comes out low by about 0.3 % when the window spans 5 % of P, 1.1 % at 10 %, 4.4 % at 20 % and 9.6 % at 30 %. Keep the window under a tenth of the fastest period you care about.</li>
+<li><b>It amplifies noise.</b> The derivative of noise grows as the sample spacing shrinks: random noise of σ volts gives roughly σ / (dt · √(Σk²)) volts per second, where Σk² = w(w+1)(2w+1)/3. Going from w = 1 to w = 8 reduces it about 14 times. Use Hi-Res, a wider window, or measure current through a resistor instead.</li>
+</ul>
+<p><b>∫ v dt</b> (<code>iv1</code> … <code>iv4</code>) is the running sum by the trapezoid rule, shifted so it is exactly 0 at the left edge of the screen:</p>
+<span class="formula">I(i) = Σ ½ (v_k + v_(k−1)) (t_k − t_(k−1))   over k = 1 … i,   then  I ← I − I(left edge)</span>
+<ul>
+<li>Integrating averages noise away, so integrals look smooth. But any offset error integrates into a steady slope: an error of 10 mV integrates to 10 mV·s per second.</li>
+<li>With AC coupling the screen mean is removed <em>before</em> integrating, which removes that drift (and also any real DC part).</li>
+<li>Gaps (NaN) contribute nothing.</li>
+</ul>
+
+<h3 id="math-const">5.5 Constants</h3>
+<span class="formula">R = 10e3            // ohms
+C = 100e-9          # farads (both comment styles work)
+tau = R * C         // may use earlier constants, functions, PI and E
+f = 1 / (2 * PI * tau)</span>
+<ul>
+<li>One <code>name = expression</code> per line (or separated by <code>;</code>), evaluated top to bottom.</li>
+<li>Names: letters, digits and _; must start with a letter or _. They cannot use <code>t</code>, <code>v1</code> or any other per-sample name.</li>
+<li>Reserved (rejected as constant names): every function name, <code>PI pi E t i n</code>, <code>v1</code>…<code>v4</code>, <code>dv1</code>…, <code>iv1</code>…, <code>m1</code>…<code>m4</code>, and every live-reading name (<code>freq1</code>, <code>pp_m2</code> … section 5.8). The constants are evaluated once and cannot use live readings; put the reading in the formula instead.</li>
+<li>The constants are shared by all four math channels.</li>
+</ul>
+
+<h3 id="math-units">5.6 Units and scaling</h3>
+<p>The <b>Unit</b> box is only a label: the scope never converts units. With one of the base units <code>V A W s Hz Ω F H C J V·s A·s V/s A/s W·s</code> the readout adds SI prefixes automatically (0.00021 A → 210 µA). Any other text (<code>mA</code>, <code>rpm</code>, <code>°C</code>) is shown with the number as calculated. So either compute in base units (<code>(v2-v1)/R</code>, unit A) or include the factor yourself (<code>(v2-v1)/R*1000</code>, unit mA). <b>Fit scale</b> picks a 1-2-5 scale and position that fits the trace on screen.</p>
+
+<h3 id="math-err">5.7 Error messages</h3>
+<div class="scroll"><table>
+<tr><th>Message</th><th>Cause</th></tr>
+<tr><td>unexpected "…"</td><td>A character that is not part of the language (for example <code>[</code>, <code>=</code>, <code>µ</code>).</td></tr>
+<tr><td>unknown name "…"</td><td>Misspelt variable or constant, or a constant that isn't defined.</td></tr>
+<tr><td>unknown function "…"</td><td>Not in the list in 5.3.</td></tr>
+<tr><td>use brackets around powers, e.g. -(v1^2)</td><td>A minus sign directly before a power.</td></tr>
+<tr><td>syntax error (missing operator or bracket?)</td><td>Two values without an operator (<code>2 3</code>, <code>2v1</code>), unbalanced brackets, a dangling operator.</td></tr>
+<tr><td>mN can only be used by later math channels</td><td>For example <code>m2</code> inside M1 or M2.</td></tr>
+<tr><td>"freq_m2" (a reading of M2) can only be used by later math channels</td><td>The reading of a math channel is available only to channels after it (<code>pp_m1</code> may be used by M2–M4, not by M1).</td></tr>
+<tr><td>"pp1" is a live reading: use it in a math expression, not in the constants</td><td>A live reading was written in the constants box. Move it into the formula (5.8).</td></tr>
+<tr><td>constants: …</td><td>A problem in the constants box; the message names the line.</td></tr>
+</table></div>
+
+<h3 id="math-live">5.8 Live readings</h3>
+<p class="see" style="font-size:14px;color:var(--dim)">Concepts: <a href="fundamentals.html#math-live">using the scope's own measurements in a formula</a> (fundamentals). Source: <code>DSP.measName</code> in <code>js/dsp.js</code>, called from <code>processRecord</code> in <code>js/scope.js</code>.</p>
+<p>Every measurement of section 4.1 can be used by name in a math expression. The name is the reading followed by the source: a digit for CH1–CH4, or <code>_m</code> and a digit for M1–M4. So <code>freq1</code> is the frequency of CH1, <code>pp3</code> the peak-to-peak of CH3 and <code>acrms_m2</code> the AC RMS of M2.</p>
+<div class="scroll"><table>
+<tr><th>Measurement (4.1)</th><th>Name</th><th>Unit</th></tr>
+<tr><td>Max, Min, Pk-Pk, Mean, RMS, AC RMS, Top, Base, Ampl</td><td><code>max1</code> <code>min1</code> <code>pp1</code> <code>mean1</code> <code>rms1</code> <code>acrms1</code> <code>top1</code> <code>base1</code> <code>amp1</code></td><td>unit of the source</td></tr>
+<tr><td>Freq, Period</td><td><code>freq1</code> <code>period1</code></td><td>Hz, s</td></tr>
+<tr><td>+Width, −Width, Rise, Fall</td><td><code>pwidth1</code> <code>nwidth1</code> <code>rise1</code> <code>fall1</code></td><td>s</td></tr>
+<tr><td>Duty</td><td><code>duty1</code></td><td>a fraction from 0 to 1 (the Measure list shows it as %)</td></tr>
+<tr><td>Area</td><td><code>area1</code></td><td>unit of the source · s</td></tr>
+</table></div>
+<p>The same names exist with 2, 3 and 4 for CH2–CH4, and with <code>_m1</code> … <code>_m4</code> for M1–M4 (<code>freq_m1</code>). Names are case-sensitive.</p>
+<ul>
+<li><b>One value for the whole record.</b> The reading is computed over the part of the record that is on the screen (the same data as the Measure list, with the same definitions, including channel coupling, probe, invert and BW limit), once per acquisition, and is then a constant for every sample of the formula. It is recomputed whenever the picture is.</li>
+<li><b>Not a number means no trace.</b> If a reading cannot be computed (a frequency needs at least two edges of the same kind on the screen; a channel that is not recorded, or has no data, has no readings; a hidden trigger source is still recorded and keeps its readings), it is NaN, and so is the result: nothing is drawn, and no error is shown, exactly as for <code>v3</code> on a channel that is off.</li>
+<li><b>Order.</b> The readings of CH1–CH4 can be used by any math channel. The reading of a math channel (<code>_mK</code>) can be used only by later channels, like <code>mK</code> (5.1), because it needs the finished trace.</li>
+<li><b>Choosing the reading.</b> For the amplitude of a sine use <code>pp1 / 2</code> (exact for a clean sine; it grows with noise and spikes) or <code>acrms1 * sqrt(2)</code> (insensitive to spikes; exact for whole periods). <code>amp1</code> is Top − Base, which suits pulses: on a synthetic sine it came out 0.7 % below the true amplitude (4.1: Top is the most common value of the upper half, not the peak).</li>
+<li><b>Time zero.</b> <code>t</code> is zero at the trigger point (5.1). A sine built as <code>mean1 + pp1 / 2 * sin(2 * pi * freq1 * t + φ)</code> has phase φ at the trigger. It coincides with a sine on CH1 when the trigger fires on a rising edge at the mean level; for another level or slope it starts with a fixed offset.</li>
+<li><b>Accuracy.</b> Each value is exactly the number shown in the Measure list. In the self-test a sine measured over 3 000 points and rebuilt this way agrees with the ideal phase-shifted sine to better than 10 mV (the measurement's own error: the window does not hold a whole number of periods).</li>
+</ul>
+<span class="formula">mean1 + pp1 / 2 * sin(2 * pi * freq1 * t + 1.047)   // CH1, shifted 60° ahead
+v1 / pp1                                           // CH1 scaled to a peak-to-peak of 1
+freq1 / freq2                                      // frequency ratio of two channels</span>
+
+<!-- ============================================================ 6 -->
+<h2 id="cur">6. Cursors, FFT and display details</h2>
+<p class="see" style="font-size:14px;color:var(--dim)">Concepts: <a href="fundamentals.html#cursors">cursors</a>, <a href="fundamentals.html#fft">the spectrum</a> and <a href="fundamentals.html#display">drawing</a> in Oscilloscope fundamentals.</p>
+<ul>
+<li><b>Time cursors</b> report t<sub>A</sub>, t<sub>B</sub>, ΔT = t<sub>B</sub> − t<sub>A</sub>, 1/ΔT, and every trace's value at A and B (linear interpolation between samples).</li>
+<li><b>Level cursors</b> report a, b and Δ = b − a on the chosen trace, in its unit.</li>
+<li><b>FFT</b>: the on-screen samples of one trace (up to 16 384, the newest if more), mean removed, multiplied by a Hann window, zero-padded to a power of two N. The level of each frequency bin is the sine's RMS value in dBV (0 dBV = 1 V RMS): amplitude = 2·|X<sub>k</sub>| / Σw, RMS = amplitude/√2. The DC bin shows the removed mean. Bin spacing Δf = sample rate / N. A sine that falls between bins reads up to 1.4 dB low (the Hann window's "scalloping loss").</li>
+<li><b>Persistence</b> keeps older traces and fades them out exponentially (time constant 0.25 s for Short, 1.5 s for Long) or never (∞). The canvas stores 8-bit transparency, where many tiny fade steps would get stuck at a faint grey, so the fade is applied in steps of at least 12 % and nearly transparent pixels are cleared every 0.5 s. Changing the persistence setting clears it.</li>
+<li><b>Lines vs dots</b>: lines join samples with straight segments. They are not a reconstruction of what happened between samples. Use Dots to see the real samples.</li>
+</ul>
+
+<!-- ============================================================ 7 -->
+<h2 id="fw">7. ESP32-DSO firmware</h2>
+<p>Source: <code>firmware/esp32-dso/src/main.cpp</code>. Builds with Arduino-ESP32 core 2.x and 3.x; <code>platformio.ini</code> has three environments: <code>esp32dev</code> (default: official platform 8.x, Arduino core 3.3.x), <code>esp32dev-core2</code> (core 2.0.17) and <code>esp32dev-latest</code> (pioarduino, core 4.0.0 in Nov 2026). Upload uses only the default unless you pick another. Version 1.1.0 was built and run on hardware with core 3.3.12 (no errors or warnings, hello and calibration correct, analogRead 41.3 µs). Versions 1.2.1 to 1.4.0 build with all three cores without warnings; 1.4.0 was compiled and linked with each core's own toolchain and libraries (2.0.17 / ESP-IDF 4.4.7, 3.3.12 / 5.5.5, 4.0.0 / 6.1) with <code>-Wall -Wextra</code>. Its DMA engine (cores 3.x and 4.x) has been tested on a PC with a simulated ADC (<code>firmware/esp32-dso/test</code>, run with <code>sh run.sh</code>; needs g++ and Node.js), not yet on hardware. analogRead measured on one board: core 3.3.12 41.2 µs (fastest, hence the default), core 4.0.0 53.4 µs, core 2.0.17 127.2 µs.</p>
+<div class="scroll"><table>
+<tr><th>Setting (top of main.cpp)</th><th>Default</th><th>Meaning</th></tr>
+<tr><td><code>DSO_BAUD</code> (in <code>platformio.ini</code> build_flags)</td><td>921600</td><td>Serial speed. <code>monitor_speed</code> only affects PlatformIO's own monitor; change both together, and the browser's Baud too (the browser warns if they differ). CH340/CH9102/CP2102N boards usually manage 2000000; the original CP2102 rounds requests above 921 600 down.</td></tr>
+<tr><td><code>ADC_PINS</code></td><td>36, 39, 32, 33, 34, 35</td><td>Pins accepted as inputs (ADC1 only: ADC2 cannot be used while Wi-Fi runs).</td></tr>
+<tr><td><code>GEN_PINS</code></td><td>25, 26, 27, 4, 13, 14, 16–19, 21–23</td><td>Pins accepted as generator output. Boot-strapping pins (0, 2, 5, 12, 15), flash pins (6–11) and the serial pins (1, 3) are excluded on purpose.</td></tr>
+<tr><td><code>MEM_WANT</code></td><td>24000</td><td>Capture memory in 16-bit values (halved until the allocation succeeds).</td></tr>
+<tr><td><code>STREAM_CHUNK</code></td><td>128</td><td>Points per roll-mode frame. A chunk is also sent after 40 ms even if not full.</td></tr>
+<tr><td><code>DMA_FRAME</code>, <code>DMA_POOL</code></td><td>512, 32768 bytes</td><td>DMA engine: conversion frame (256 results; one interrupt each) and the driver's buffer between DMA and the processing loop (13 ms at 1.25 MSa/s).</td></tr>
+</table></div>
+<h4>Start-up</h4>
+<ol>
+<li>Serial at <code>BAUD</code>, 12-bit ADC, 11 dB attenuation on all ADC pins.</li>
+<li>Times 2000 <code>analogRead()</code> calls alternating GPIO 34 and 35 → t<sub>read</sub>.</li>
+<li>Allocates capture memory, builds the calibration table from the eFuse values (scheme reported as <code>cal</code>: <i>two-point</i>, <i>efuse-vref</i>, <i>efuse</i> (core 3 line fitting) or <i>default</i> if the chip has no calibration).</li>
+<li>Core 3.x: opens the ADC continuous-mode driver and runs the DMA probe (about 0.5 s, section 3.6). The DMA engine becomes the default if it passed.</li>
+<li>Sends a hello frame, the table and the probe line, then waits for commands. It starts in block mode, one channel, but the browser always sends its own CFG first.</li>
+</ol>
+<h4>Behaviour</h4>
+<ul>
+<li>While waiting for a trigger, any byte arriving on the serial port abandons the capture (checked about every millisecond), so new settings take effect at once. Once triggered, a capture always finishes.</li>
+<li>Each data frame carries the configuration id of the CFG it was made with. The browser ignores frames from older configurations.</li>
+<li>All generator pins stay as inputs (high impedance) until a GEN command arrives. The browser sends <code>GEN … mode=off</code> after every connection.</li>
+</ul>
+
+<h3 id="fw-gen">7.1 Signal generator</h3>
+<div class="scroll"><table>
+<tr><th>Frequency</th><th>How</th><th>Accuracy</th></tr>
+<tr><td>0.01 Hz – &lt; 100 Hz</td><td>Software timer (esp_timer) toggles the pin. Each edge is scheduled from the ideal time of the previous one, so errors do not add up over many periods. (Up to firmware 1.3.1 this range ended at 1 Hz; low LEDC frequencies reset some boards through the watchdog.)</td><td>Microsecond timer; edge jitter of some tens of µs, which is below 1 % of a period up to 100 Hz.</td></tr>
+<tr><td>100 Hz – 1 MHz</td><td>Hardware LEDC PWM timer. The frequency is rounded to whole hertz.</td><td>See below.</td></tr>
+</table></div>
+<p>The LEDC timer divides an 80 MHz clock by a number with 8 fractional bits, then counts 2<sup>res</sup> steps per period, so frequency and duty resolution trade against each other. The firmware chooses:</p>
+<span class="formula">res = floor(log2(80 MHz / (16 · f)))        if that is ≥ 8   (divider ≥ 16: frequency error ≤ 0.012 %)
+res = min(floor(log2(80 MHz / f)), 8)       otherwise          (above ≈ 19.5 kHz)
+res is limited to 1 … 14 (from 1.3.2; was 16);  duty step = 100 % / 2^res.  Duty 0 % or 100 %: constant level.</span>
+<div class="scroll"><table>
+<tr><th class="n">Frequency</th><th class="n">res (bits)</th><th class="n">Duty step</th><th class="n">Worst frequency error from the divider</th></tr>
+<tr><td class="n">1 – 76 Hz</td><td class="n">16</td><td class="n">0.0015 %</td><td class="n">&lt; 0.01 %</td></tr>
+<tr><td class="n">1 kHz</td><td class="n">12</td><td class="n">0.024 %</td><td class="n">0 (divider 19.53125 is exact)</td></tr>
+<tr><td class="n">10 kHz</td><td class="n">8</td><td class="n">0.39 %</td><td class="n">0 (divider 31.25 is exact)</td></tr>
+<tr><td class="n">100 kHz</td><td class="n">8</td><td class="n">0.39 %</td><td class="n">≤ 0.06 %</td></tr>
+<tr><td class="n">1 MHz</td><td class="n">6</td><td class="n">1.6 %</td><td class="n">≤ 0.16 %</td></tr>
+</table></div>
+<p>The reply reports what the ESP32's LEDC driver says it set (<code>actual=</code>, whole hertz rounded down by the driver). The crystal adds its own error, typically ±10–30 ppm. For very low frequencies the driver may switch the LEDC to its 1 MHz reference clock; the table assumes the 80 MHz clock.</p>
+
+<!-- ============================================================ 8 -->
+<h2 id="probe">8. ScopeProbe library</h2>
+<p>Header-only: <code>firmware/probe-example/lib/ScopeProbe/ScopeProbe.h</code>. Copy the <code>ScopeProbe</code> folder into a project's <code>lib/</code> folder (PlatformIO) or into <code>Documents/Arduino/libraries/</code> (Arduino IDE).</p>
+<div class="scroll"><table>
+<tr><th>Function</th><th>Description</th></tr>
+<tr><td><code>bool ScopeProbe::begin({pins…}, hz = 100, oversample = 4, Stream &amp;out = Serial)</code></td><td>Starts sampling. Pins: up to 4 of 32–39 except 37/38 (others are skipped). hz: 1–2000. oversample: 1–16 readings averaged per sample. Returns false if already running or no valid pin. Call <code>Serial.begin()</code> first.</td></tr>
+<tr><td><code>void ScopeProbe::mark("text")</code></td><td>Sends <code>#mark text</code> (up to about 70 characters): a flag on the time axis and a log entry.</td></tr>
+<tr><td><code>void ScopeProbe::pause()</code> / <code>resume()</code></td><td>Stop and restart sending. The timer keeps running.</td></tr>
+<tr><td><code>void ScopeProbe::end()</code></td><td>Stops and frees the timer and task.</td></tr>
+</table></div>
+<ul>
+<li>An <code>esp_timer</code> wakes a FreeRTOS task (priority 2, core 0, 4 kB stack) at the chosen rate. Your <code>loop()</code> runs on core 1, so <code>delay()</code> there does not disturb the probe.</li>
+<li>Each sample: timestamp (µs timer), then for each pin <code>oversample</code> calls to <code>analogReadMilliVolts()</code>, averaged and rounded. Line format: <code>12345.678,1650,812</code> (ms with three decimals, then mV).</li>
+<li>Every 5 seconds' worth of samples it repeats a header: <code>#scope time=ms units=mV rate=100 pins=34,35</code>.</li>
+<li>Throughput limit: each line is about 10 + 5 × pins bytes. At 115 200 baud (11 520 bytes/s) that is about 900 lines/s for one pin; at 921 600 baud about 7000. If the requested rate exceeds the link, lines queue up and the sketch slows.</li>
+<li>Your own prints: end each with a newline in the same call (<code>Serial.printf("…\n")</code>), otherwise a probe line may be glued to your text and that line is skipped. Don't call <code>analogRead()</code> on the probe's pins from your code at the same time.</li>
+</ul>
+
+<!-- ============================================================ 9 -->
+<h2 id="text">9. Text protocol</h2>
+<p>Any program can feed the scope with lines of text ending in <code>\n</code> (a trailing <code>\r</code> is ignored). Each line is one of:</p>
+<div class="scroll"><table>
+<tr><th>Line</th><th>Example</th><th>Rule</th></tr>
+<tr><td>Data</td><td><code>12345.678,1650,812</code></td><td>2 to 5 numbers separated by commas, semicolons, tabs or spaces: time, then up to 4 values (CH1–CH4). Extra numbers are ignored.</td></tr>
+<tr><td>Meta</td><td><code>#scope time=us units=V names=in,out</code></td><td>Starts with <code>#</code>. Keys: <code>time</code> = <code>s</code> | <code>ms</code> | <code>us</code>; <code>units</code> = <code>V</code> | <code>mV</code>; <code>names</code> = comma list. Other keys are ignored.</td></tr>
+<tr><td>Header</td><td><code>ms,CH1_mV,CH2_mV</code></td><td>Separator-delimited words. The first column's name sets the time unit if it contains <code>us</code>/<code>µs</code>/<code>micros</code>, <code>ms</code>/<code>millis</code>, or is <code>s</code>/<code>t</code>/<code>time</code>; <code>mV</code> or <code>V</code> in the other names sets the value unit.</td></tr>
+<tr><td>Mark</td><td><code>#mark motor on</code></td><td>A labelled flag at the time of the last data line (first 40 characters shown).</td></tr>
+<tr><td>Anything else</td><td><code>Charging started</code></td><td>Shown in the log (at most about 3 lines per second) and otherwise ignored.</td></tr>
+</table></div>
+<ul>
+<li>Default units when nothing says otherwise: time in ms, values in mV. The <b>Data → Text time / values</b> menus override everything, including data already received.</li>
+<li>If the time goes backwards (the board restarted), the recording starts again.</li>
+<li>Lines longer than 4096 bytes are cut. Samples need not be evenly spaced, but measurements weight each sample equally.</li>
+</ul>
+<div class="scroll"><table>
+<tr><th class="n">Baud</th><th class="n">Bytes/s</th><th class="n">Text lines/s (1 value)</th><th class="n">Binary samples/s (firmware)</th></tr>
+<tr><td class="n">115 200</td><td class="n">11 520</td><td class="n">≈ 900</td><td class="n">≈ 5 700</td></tr>
+<tr><td class="n">921 600</td><td class="n">92 160</td><td class="n">≈ 7 000</td><td class="n">≈ 46 000</td></tr>
+<tr><td class="n">2 000 000</td><td class="n">200 000</td><td class="n">≈ 15 000</td><td class="n">≈ 100 000</td></tr>
+</table></div>
+
+<!-- ============================================================ 10 -->
+<h2 id="bin">10. Binary protocol (ESP32-DSO firmware)</h2>
+<p>The link is a serial port at 921 600 baud, 8 data bits, no parity, 1 stop bit. The PC sends <b>text commands</b>; the ESP32 answers with <b>binary frames</b>. Text lines may also appear between frames (the ESP32's boot messages, at 115 200 baud, show up as garbage and are ignored). An independent Python implementation written from this section is in <code>tools/dso_read.py</code>.</p>
+
+<h3 id="bin-cmd">10.1 Commands (PC → ESP32)</h3>
+<p>ASCII lines ending in <code>\n</code> or <code>\r</code>, at most 255 characters. Arguments are <code>key=value</code> pairs separated by single spaces, in any order. Keys that are left out keep their previous value; unknown keys are ignored.</p>
+<div class="scroll"><table>
+<tr><th>Command</th><th>Reply</th><th>Effect</th></tr>
+<tr><td><code>ID</code></td><td>H frame, then L frame</td><td>Identify: hello (JSON) and calibration table.</td></tr>
+<tr><td><code>CFG key=value …</code></td><td><code>ok cfg …</code> or <code>err …</code></td><td>Acquisition settings (table below). Applied at once and restarts the capture.</td></tr>
+<tr><td><code>RUN</code></td><td><code>ok run</code></td><td>Start acquiring.</td></tr>
+<tr><td><code>STOP</code></td><td><code>ok stop</code></td><td>Stop acquiring (the current capture is abandoned).</td></tr>
+<tr><td><code>SINGLE</code></td><td><code>ok single</code></td><td>Set mode = single and run. After one block (flag SINGLE_DONE) the firmware stops.</td></tr>
+<tr><td><code>FORCE</code></td><td>none</td><td>Trigger now (once the pre-trigger memory is full).</td></tr>
+<tr><td><code>GEN key=value …</code></td><td><code>ok gen …</code> or <code>err gen …</code></td><td>Signal generator (table below).</td></tr>
+<tr><td><code>PING</code></td><td><code>pong</code></td><td>Link check.</td></tr>
+<tr><td>anything else</td><td><code>err unknown command</code></td><td>—</td></tr>
+</table></div>
+<h4>CFG keys</h4>
+<div class="scroll"><table>
+<tr><th>Key</th><th>Values</th><th>Meaning</th></tr>
+<tr><td><code>id</code></td><td>0 – 65535</td><td>Configuration id, copied into every data frame.</td></tr>
+<tr><td><code>ch</code></td><td>1–4 pins, comma separated, e.g. <code>34,35</code></td><td>Channels, in slot order. Only ADC1 pins; otherwise <code>err pin N is not an ADC1 pin</code> and nothing changes.</td></tr>
+<tr><td><code>rate</code></td><td>≥ 0.5 (float)</td><td>Samples per second per channel.</td></tr>
+<tr><td><code>pts</code></td><td>16 … memory ÷ (channels × 2 if peak)</td><td>Points per channel per block (clamped).</td></tr>
+<tr><td><code>pre</code></td><td>0 … pts − 1</td><td>Points before the trigger.</td></tr>
+<tr><td><code>mode</code></td><td><code>auto</code> | <code>normal</code> | <code>single</code> | <code>roll</code></td><td>Trigger mode, or continuous streaming.</td></tr>
+<tr><td><code>edge</code></td><td><code>r</code> | <code>f</code> | <code>b</code></td><td>Rising, falling, both.</td></tr>
+<tr><td><code>src</code></td><td>0 … channels − 1</td><td>Trigger source as a <b>slot index</b> (position in <code>ch</code>), not a pin number.</td></tr>
+<tr><td><code>lvl</code></td><td>integer</td><td>Trigger level as ADC code × 16. Example: 2048 × 16 = 32768 ≈ mid-scale.</td></tr>
+<tr><td><code>hys</code></td><td>integer</td><td>Hysteresis in code × 16 (the browser sends 240 ≈ 12 mV, or 1200 ≈ 60 mV with Noise reject).</td></tr>
+<tr><td><code>acq</code></td><td><code>normal</code> | <code>peak</code> | <code>hires</code></td><td>Acquisition (section 3.2).</td></tr>
+<tr><td><code>os</code></td><td>1 – 64</td><td>Accepted for compatibility. Since firmware 1.2.0 hires averages every reading in each point interval, however many that is.</td></tr>
+<tr><td><code>auto</code></td><td>ms</td><td>Base Auto-trigger timeout, counted from when the pre-trigger memory is full (extended while real triggers arrive, section 3.3).</td></tr>
+<tr><td><code>eng</code></td><td><code>dma</code> | <code>cpu</code></td><td>Acquisition engine (firmware 1.4.0). <code>dma</code> is used only if the start-up probe passed; otherwise the firmware uses <code>cpu</code> and says so in the reply. Without this key the engine stays as it was (DMA after a successful probe).</td></tr>
+</table></div>
+<p>Reply, analogRead engine: <code>ok cfg id=7 nch=2 rate=20000.00 pts=400 pre=200 os=1 eng=cpu</code>. DMA engine: <code>ok cfg id=7 nch=1 rate=100000.000 pts=1000 pre=500 eng=dma F=1000000 D=10</code> (F = ADC conversions per second, D = conversions per channel per point). Either is followed by <code>slow</code> when the rate cannot be met. <code>rate</code> is the point rate that will really be used. (Before 1.4.0 the reply had no <code>eng</code>.)</p>
+<h4>GEN keys</h4>
+<div class="scroll"><table>
+<tr><th>Key</th><th>Values</th><th>Meaning</th></tr>
+<tr><td><code>pin</code></td><td>one of GEN_PINS</td><td>Output pin. Others: <code>err gen pin N not allowed</code>. Changing the pin releases the old one (back to input).</td></tr>
+<tr><td><code>mode</code></td><td><code>off</code> | <code>high</code> | <code>low</code> | <code>pwm</code> | <code>sine</code></td><td>Off = input (high impedance). <code>sine</code> (firmware 1.5.0, core 3.x): cosine generator + DAC, GPIO25 (DAC channel 0) or GPIO26 (channel 1) only; <code>err gen sine only on GPIO25 or GPIO26</code>, <code>err gen sine f must be 135 Hz ... 200 kHz</code>, <code>err gen sine needs Arduino core 3.x</code> (nothing changes on an error).</td></tr>
+<tr><td><code>a</code></td><td>0, 6, 12, 18</td><td>Sine only: amplitude attenuation in dB (default 6). Measured peak amplitude on the test board: 0 dB ≈ ±1.6 V (clips in the ADC), 6 dB ±0.8 V, 12 dB ±0.4 V, 18 dB ±0.2 V; centre ≈ 1.62 V.</td></tr>
+<tr><td><code>o</code></td><td>−128 … 127</td><td>Sine only: DC offset in DAC codes (default 0; the app does not use it).</td></tr>
+<tr><td><code>f</code></td><td>0.01 – 1 000 000</td><td>Frequency in Hz (clamped; whole Hz from 1 Hz up).</td></tr>
+<tr><td><code>d</code></td><td>0 – 100</td><td>Duty cycle in %.</td></tr>
+</table></div>
+<p>Replies: <code>ok gen off</code>, <code>ok gen high pin=25</code>, <code>ok gen pwm pin=25 f=1000 d=25.0 res=12 actual=1000.000</code>, <code>ok gen pwm pin=25 f=0.500 d=25.0 (software) actual=0.500</code>, <code>ok gen sine pin=25 f=1000 a=6 o=0 (internal RC clock: frequency approximate)</code>. The sine's real frequency is n × ≈ 130.6 Hz (n = ⌊f ÷ 130.6⌋: 1 000 Hz gave 914.5 Hz, 5 000 → 4 962.5, 20 000 → 19 984, 50 000 → 49 901, 100 000 → 99 945). The app's Sine frequency field only offers n × 130.6 Hz (<code>DSP.sineSnap</code>: the nearest step, n = 1 … 1530) and sends the <em>middle</em> of the step, (n + ½) × 130.6 Hz, so that the board's ⌊f ÷ step⌋ still gives n if its step differs slightly. The step is a measurement on one board: other boards may differ, from an internal ≈ 8 MHz RC oscillator (about ±5 %, drifting by 100–250 ppm during a 96 ms record on the test board); it is independent of the ADC's crystal. The DAC output has a ≈ 0.3–0.5 µs, 0.2–0.3 V dip when its 8-bit code passes mid-scale on the falling half.</p>
+<p>Steps measured on the test board (app 1.10.2; Frequency μ, ETS period, or for step 1530 the alias at 250 kSa/s, 250 000 − 50 179 Hz): step 1 130.60 Hz, 2 261.25, 7 914.64, 8 1 045.25, 10 1 306.61, 14 1 828.97, 38 4 965.0, 77 10 059, 153 19 990, 383 50 043, 765 99 968, 1530 199 821 Hz. Every step lies within +0.06 % of n × 130.6 Hz on this board, at the moment of measuring; the oscillator drifts, and another board's step can differ by several percent.</p>
+
+<h3 id="bin-frame">10.2 Frame format (ESP32 → PC)</h3>
+<div class="scroll"><table class="bytes">
+<tr><th>Offset</th><th>Size</th><th>Field</th><th>Description</th></tr>
+<tr><td>0</td><td>1</td><td>sync 1</td><td><code>0xA5</code></td></tr>
+<tr><td>1</td><td>1</td><td>sync 2</td><td><code>0x5A</code></td></tr>
+<tr><td>2</td><td>1</td><td>type</td><td>ASCII letter: <code>H</code> 0x48, <code>L</code> 0x4C, <code>B</code> 0x42, <code>S</code> 0x53, <code>T</code> 0x54</td></tr>
+<tr><td>3</td><td>1</td><td>version</td><td>Always <code>1</code></td></tr>
+<tr><td>4</td><td>4</td><td>length</td><td>Payload length N in bytes, unsigned 32-bit, little-endian. The browser rejects N &gt; 262 144.</td></tr>
+<tr><td>8</td><td>N</td><td>payload</td><td>Depends on the type (10.3)</td></tr>
+<tr><td>8 + N</td><td>2</td><td>CRC</td><td>CRC-16/CCITT-FALSE over bytes 2 … 7 + N (type, version, length and payload), little-endian.</td></tr>
+</table></div>
+<p><b>CRC-16/CCITT-FALSE:</b> polynomial 0x1021, initial value 0xFFFF, no bit reflection, no final XOR. Check value: the ASCII bytes <code>123456789</code> give <code>0x29B1</code>.</p>
+<span class="formula">crc = 0xFFFF
+for each byte b:
+    crc ^= b &lt;&lt; 8
+    repeat 8 times:  crc = ((crc &lt;&lt; 1) ^ 0x1021) if (crc &amp; 0x8000) else (crc &lt;&lt; 1);   crc &amp;= 0xFFFF</span>
+<p><b>Receiving and re-synchronising:</b> scan for <code>A5 5A</code>. If the version isn't 1, the type is unknown or the length is too large, it was not a frame start: treat one byte as text and continue scanning. Wait until 10 + N bytes are available, then check the CRC; on a mismatch, drop one byte and scan again. Bytes outside frames are text, split at <code>\n</code>. So a damaged frame is lost, but never misread.</p>
+
+<h3 id="bin-types">10.3 Frame types</h3>
+<div class="scroll"><table>
+<tr><th>Type</th><th>Payload</th></tr>
+<tr><td><code>H</code> hello</td><td>UTF-8 JSON, sent at start-up and after <code>ID</code>. Fields: <code>fw</code> ("ESP32-DSO"), <code>ver</code>, <code>core</code> (Arduino-ESP32 version), <code>cpu</code> (MHz), <code>tread</code> (µs per reading), <code>mem</code> (capture memory in values), <code>baud</code>, <code>cal</code> (calibration scheme), <code>pins</code> (ADC pins), <code>gen</code> (generator pins), <code>chunk</code> (points per roll chunk), <code>rst</code> (why the chip last started: poweron, external, software, panic, int_wdt, task_wdt, watchdog, brownout, …; from 1.3.1) and <code>up</code> (milliseconds since start; from 1.3.1), and with the DMA engine (1.4.0, core 3.x) <code>dma</code>: <code>max</code> (fastest rate that passed the probe, total conversions/s; 0 = engine off), <code>swap</code> (1 = word pairs were swapped and are being undone) and <code>probe</code>, one entry per tested rate: <code>[nominal, delivered, repeated ‰, bad ‰, passed]</code>. The browser computes when the board started (now − <code>up</code>); a hello with a different start time is treated as a board restart: the browser logs it, shows the reason and sets the generator to off, because the board's output is off again. A hello that only answers <code>ID</code> has the same start time. The demo adds <code>"virtual": true</code>.</td></tr>
+<tr><td><code>L</code> calibration</td><td>8192 bytes: 4096 unsigned 16-bit little-endian values. Entry k is the voltage in mV for ADC code k.</td></tr>
+<tr><td><code>T</code> text</td><td>ASCII reply such as <code>ok run</code> or <code>err …</code> (no newline).</td></tr>
+<tr><td><code>B</code> block</td><td>One triggered (or forced) capture: data header + samples.</td></tr>
+<tr><td><code>S</code> stream</td><td>One roll-mode chunk: data header + samples.</td></tr>
+</table></div>
+
+<h3 id="bin-data">10.4 Data frames (B and S)</h3>
+<div class="scroll"><table class="bytes">
+<tr><th>Offset</th><th>Type</th><th>Field</th><th>Description</th></tr>
+<tr><td>0</td><td>u16</td><td>cfgId</td><td>id of the CFG this data was taken with</td></tr>
+<tr><td>2</td><td>u16</td><td>seq</td><td>Counts data frames (B and S together), wraps at 65535</td></tr>
+<tr><td>4</td><td>u32</td><td>n / first</td><td><b>B:</b> points per channel. <b>S:</b> index of this chunk's first point since the stream started</td></tr>
+<tr><td>8</td><td>u8</td><td>nch</td><td>Channels (1–4)</td></tr>
+<tr><td>9</td><td>u8</td><td>flags</td><td>Bit field, below</td></tr>
+<tr><td>10</td><td>u16</td><td>trigIdx / n</td><td><b>B:</b> index of the trigger point (= pre). <b>S:</b> points in this chunk</td></tr>
+<tr><td>12</td><td>f32</td><td>dt</td><td>Seconds between points of one channel</td></tr>
+<tr><td>16</td><td>f32</td><td>skew</td><td>Seconds between readings of consecutive channels (t<sub>read</sub>)</td></tr>
+<tr><td>20</td><td>u8 × 4</td><td>pins</td><td>GPIO of slots 0–3 (0 = unused)</td></tr>
+<tr><td>24</td><td>u16 × …</td><td>samples</td><td>Point by point, channel by channel: p0c0, p0c1, …, p1c0, … With PEAK: p0c0<sub>min</sub>, p0c0<sub>max</sub>, p0c1<sub>min</sub>, …</td></tr>
+</table></div>
+<p>All multi-byte values are little-endian; f32 is IEEE-754 single precision. Payload size = 24 + n × nch × (2 if PEAK else 1) × 2 bytes. Each sample is ADC code × 16 (section 2).</p>
+<div class="scroll"><table>
+<tr><th>Bit</th><th>Value</th><th>Name</th><th>Meaning</th></tr>
+<tr><td>0</td><td>1</td><td>TRIG</td><td>A real trigger occurred</td></tr>
+<tr><td>1</td><td>2</td><td>FORCED</td><td>Captured without a trigger (Auto timeout or FORCE)</td></tr>
+<tr><td>2</td><td>4</td><td>PEAK</td><td>Samples are min/max pairs</td></tr>
+<tr><td>3</td><td>8</td><td>SLOW</td><td>The requested rate could not be met; dt is the measured average</td></tr>
+<tr><td>4</td><td>16</td><td>SINGLE_DONE</td><td>Last capture of a Single; the firmware has stopped</td></tr>
+<tr><td>5</td><td>32</td><td>GAP</td><td>Stream: points were skipped before this chunk (the link fell behind)</td></tr>
+</table></div>
+<p>Time of point i: <b>B:</b> t<sub>i</sub> = (i − trigIdx) × dt, so the trigger is at t = 0 (the browser then refines it, section 3.3). <b>S:</b> t = (first + i) × dt. Channel c (slot index) was read c × skew later than slot 0.</p>
+
+<h3 id="bin-ex">10.5 Worked example</h3>
+<p>A block with one channel (GPIO 34), 4 points, triggered at point 2, 50 µs per point. Complete frame, 42 bytes, generated by the scope's own encoder:</p>
+<pre><code>a5 5a 42 01 20 00 00 00 03 00 02 01 04 00 00 00 01 01 02 00
+17 b7 51 38 9c 53 49 37 22 00 00 00 80 3e c0 76 40 83 80 bb
+57 29</code></pre>
+<div class="scroll"><table class="bytes">
+<tr><th>Bytes</th><th>Value</th><th>Meaning</th></tr>
+<tr><td>a5 5a</td><td>—</td><td>sync</td></tr>
+<tr><td>42</td><td>'B'</td><td>block frame</td></tr>
+<tr><td>01</td><td>1</td><td>version</td></tr>
+<tr><td>20 00 00 00</td><td>32</td><td>payload length = 24 + 4 points × 1 channel × 2 bytes</td></tr>
+<tr><td>03 00</td><td>3</td><td>cfgId</td></tr>
+<tr><td>02 01</td><td>258</td><td>seq (0x0102)</td></tr>
+<tr><td>04 00 00 00</td><td>4</td><td>n points</td></tr>
+<tr><td>01</td><td>1</td><td>nch</td></tr>
+<tr><td>01</td><td>TRIG</td><td>flags</td></tr>
+<tr><td>02 00</td><td>2</td><td>trigIdx</td></tr>
+<tr><td>17 b7 51 38</td><td>5.0e-5</td><td>dt = 50 µs (float 0x3851B717)</td></tr>
+<tr><td>9c 53 49 37</td><td>1.2e-5</td><td>skew = 12 µs</td></tr>
+<tr><td>22 00 00 00</td><td>34, 0, 0, 0</td><td>pins</td></tr>
+<tr><td>80 3e</td><td>16000</td><td>point 0: code 1000 → t = −100 µs</td></tr>
+<tr><td>c0 76</td><td>30400</td><td>point 1: code 1900 → t = −50 µs</td></tr>
+<tr><td>40 83</td><td>33600</td><td>point 2: code 2100 → t = 0 (trigger)</td></tr>
+<tr><td>80 bb</td><td>48000</td><td>point 3: code 3000 → t = +50 µs</td></tr>
+<tr><td>57 29</td><td>0x2957</td><td>CRC over bytes 2–39</td></tr>
+</table></div>
+<p>With the demo's calibration table (mV = 142 + 0.7357 × code), the four points are 878, 1540, 1687 and 2349 mV. A text reply looks like this: <code>a5 5a 54 01 04 00 00 00 70 6f 6e 67 85 8f</code> = <code>T</code> frame, 4 bytes, "pong", CRC 0x8F85.</p>
+
+<h3 id="bin-session">10.6 A typical session</h3>
+<pre><code>(ESP32 boots)                        → H frame, L frame (also garbage text at 115200 baud: ignored)
+PC: ID                               → H frame, L frame
+PC: CFG id=1 ch=34,35 rate=74400 pts=744 pre=372 mode=auto edge=r src=0 lvl=20480 hys=240 acq=normal os=1 auto=60
+                                     → T "ok cfg id=1 nch=2 rate=… pts=744 pre=372 os=1"
+PC: RUN                              → T "ok run", then B frames continuously
+PC: GEN pin=25 mode=off f=1000 d=50  → T "ok gen off"
+(user changes time/div)
+PC: CFG id=2 …                       → current capture aborted; T "ok cfg id=2 …"; B frames with cfgId 2
+(user picks 500 ms/div)
+PC: CFG id=3 … mode=roll …           → S frames every ≤ 40 ms</code></pre>
+
+<h3 id="bin-client">10.7 Writing your own client</h3>
+<p><code>tools/dso_read.py</code> (Python 3, needs <code>pyserial</code>) is a complete minimal client of about 150 lines: it sends <code>ID</code> and a CFG line, parses frames with the rules above, converts samples with the calibration table and can save a capture as CSV.</p>
+<pre><code>pip install pyserial
+python dso_read.py --port COM5 --csv capture.csv          (Windows; /dev/ttyUSB0 on Linux)</code></pre>
+<p>Close the browser scope first: only one program can open the port.</p>
+
+<!-- ============================================================ 11 -->
+<h2 id="limits">11. Limits, measured</h2>
+<p class="see" style="font-size:14px;color:var(--dim)">Concepts: <a href="fundamentals.html#adc">the ADC</a>, <a href="fundamentals.html#input">the input</a>, <a href="fundamentals.html#alias">aliasing</a> and <a href="fundamentals.html#alias-sr-bw">sample rate vs bandwidth</a> in Oscilloscope fundamentals.</p>
+<h3 id="lim-rate">Sample rate and frequency</h3>
+<div class="scroll"><table>
+<tr><th>Engine</th><th>Max rate (1 ch)</th><th>Shapes (≈ 10 samples/period)</th><th>Frequency readings (Nyquist)</th></tr>
+<tr><td>DMA (core 3.x)</td><td class="n">250 kSa/s (test board probe)</td><td class="n">≈ 25 kHz</td><td class="n">&lt; 125 kHz</td></tr>
+<tr><td>analogRead</td><td class="n">≈ 21.6 kSa/s (41.2 µs per reading, core 3.3.12)</td><td class="n">≈ 2 kHz</td><td class="n">&lt; 10 kHz</td></tr>
+</table></div>
+<p>No analogue anti-alias filter. Mitigations: Hi-Res (box-car over each point, §3.2) and deep memory in Normal (§3.1). Example: Normal at 500 Sa/s shows a 1 kHz square as a steady, wrong level; Hi-Res shows its mean (test board 1.62 V).</p>
+<h3 id="lim-input">Input bandwidth (measured)</h3>
+<p>ESP32 DAC cosine → R → GPIO34, 24 frequencies, 4096 samples each at 250 kSa/s, sine fits. Amplitude relative to 1 kHz:</p>
+<div class="scroll"><table>
+<tr><th>Frequency</th><th class="n">10 kHz</th><th class="n">50 kHz</th><th class="n">100 kHz</th><th class="n">120 kHz</th><th class="n">150 kHz</th><th class="n">200 kHz</th></tr>
+<tr><td>R = 1 kΩ</td><td class="n">1.000</td><td class="n">0.997</td><td class="n">0.989</td><td class="n">0.976</td><td class="n">0.980</td><td class="n">0.934 *</td></tr>
+<tr><td>R = 100 kΩ</td><td class="n">0.996</td><td class="n">0.918</td><td class="n">0.758</td><td class="n">0.696 (−3.15 dB)</td><td class="n">0.616</td><td class="n">0.507 (−5.90 dB)</td></tr>
+</table></div>
+<p>100 kΩ fits a single RC pole with C ≈ 14 pF (f<sub>c</sub> = 1 / (2π R C) ≈ 114–120 kHz); DC shift ≈ 10 mV. With 1 kΩ, f<sub>c</sub> ≈ 11 MHz. * The 200 kHz point is limited by the DAC staircase (fit residual 189 codes), not the input. Step response seen with ETS (generator edge, 30.9 kHz, app 1.8.0): 10–90 % rise 26–32 ns through 1 kΩ, 236–253 ns through 10 kΩ, 2.55 µs through 100 kΩ, i.e. 2.2 × R × 11–12 pF; the frequency-response fit gives ≈ 14 pF (the input is not an ideal capacitor: the sample-and-hold is switched, and the pin capacitance varies with voltage). Above 125 kHz the measured frequencies were the aliases (130 kHz → 120.1 kHz … 200 kHz → 50.1 kHz).</p>
+<h3 id="lim-adc">The ADC</h3>
+<div class="scroll"><table>
+<tr><th>Property</th><th>Test board</th></tr>
+<tr><td>Floor (pin on GND)</td><td>142 mV, σ 0 (shown as <i>floor</i>; markers stay lit 1 s)</td></tr>
+<tr><td>Ceiling</td><td>3.155 V with 3.31 V at the pin (shown as CLIP)</td></tr>
+<tr><td>Accuracy, eFuse table only</td><td>+17 mV at 0.31 V … +39 mV at 2.39 V</td></tr>
+<tr><td>Accuracy after two-point calibration</td><td>within ±4 mV (0.3–2.5 V): filtered PWM (G4, v1.10.3) 0.8224 / 1.6517 / 2.4817 V vs meter 0.826 / 1.652 / 2.478 V</td></tr>
+<tr><td>Calibration table slope</td><td>0.826 mV/code up to code 2880 (2.52 V), 0.522 mV/code above</td></tr>
+<tr><td>Noise, flat 1.65 V node</td><td>AC RMS ≈ 2.9 mV (Normal, 125 kSa/s); statistics σ of Mean 0.1–0.5 mV</td></tr>
+<tr><td>Linearity</td><td>Uneven code widths (DNL): visible in histograms, Top/Base, derivatives</td></tr>
+<tr><td>Source resistance</td><td>Pin ≈ 14 pF: 100 kΩ → τ 1.4 µs, −3 dB ≈ 116 kHz, DC ≈ 10 mV off</td></tr>
+<tr><td>Channel skew</td><td>t<sub>read</sub> (analogRead) or 1 ÷ ADC rate (DMA) between channels; traces drawn shifted</td></tr>
+</table></div>
+<h3 id="lim-link">The link</h3>
+<p>921 600 baud ≈ 92 kB/s. A 1000-point, one-channel block is 2 034 bytes, ≈ 22 ms on the wire (≤ ≈ 45 updates/s minus capture time); a full 24 000-point record ≈ 0.52 s.</p>
+
+<!-- ============================================================ 12 -->
+<h2 id="glossary">12. Terms used in this reference</h2>
+<p>Every general scope term (ADC, aliasing, dBV, ENOB, hysteresis, RMS …) is explained in the <a href="fundamentals.html#glossary">glossary of Oscilloscope fundamentals</a>, with a link to the chapter that explains it. Terms that appear only here:</p>
+<div class="scroll"><table>
+<tr><th>Term</th><th>Meaning</th></tr>
+<tr><td>Code, LSB</td><td>One ADC step (≈ 0.8 mV here). LSB = least significant bit.</td></tr>
+<tr><td>DNL / INL</td><td>Differential / integral nonlinearity: uneven step sizes, and overall bend, of an ADC.</td></tr>
+<tr><td>NaN</td><td>"Not a number": a missing value; not drawn and skipped by measurements.</td></tr>
+<tr><td>ppm</td><td>Parts per million: 10 ppm = 0.001 %.</td></tr>
+<tr><td>Skew</td><td>Time offset between channels that are read one after another.</td></tr>
+<tr><td>12.4 fixed point</td><td>An ADC code shifted left by 4 bits, so averages keep a fractional part (value ÷ 16 = code).</td></tr>
+</table></div>
+<p class="lead" style="margin-top:40px;font-size:14px">ESP32 Scope v1.11.0 · firmware ESP32-DSO 1.5.1 · ScopeProbe 1.0</p>
+</main>
+</div>
+</body>
+</html>

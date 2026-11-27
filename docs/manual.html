@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ESP32 Scope — User guide</title>
+<link rel="stylesheet" href="css/doc.css">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#141414">
+<script>if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js');</script>
+<script src="js/docnav.js" defer></script>
+</head>
+<body>
+<header class="docnav"><div class="in"><a href="index.html" class="home"><b><span>ESP32</span> Scope</b></a>
+  <button type="button" class="toctoggle" aria-expanded="false">Contents</button><button type="button" class="navtoggle" aria-expanded="false" aria-controls="navlinks" aria-label="Menu"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg></button>
+  <div class="links" id="navlinks"><a href="scope.html">Open the scope</a><a href="manual.html" class="cur">User guide</a><a href="fundamentals.html">Fundamentals</a><a href="reference.html">Technical reference</a><a href="verify.html">Verification guide</a><a href="tests.html">Self-test</a></div>
+</div></header>
+<div class="wrap">
+<nav aria-label="Contents">
+  <b>User guide</b>
+  <a href="#overview">1. Overview</a>
+  <a class="sub" href="#docs">The documents</a>
+  <a class="sub" href="#folder">The folder</a>
+  <a href="#safety">2. Safety rules</a>
+  <a href="#quick">3. Quick start</a>
+  <a class="sub" href="#q-demo">Demo</a>
+  <a class="sub" href="#q-fw">Scope firmware</a>
+  <a class="sub" href="#q-probe">Probe in a sketch</a>
+  <a class="sub" href="#q-text">Any sketch (text)</a>
+  <a href="#tour">4. First steps with a scope</a>
+  <a href="#wiring">5. Wiring the inputs</a>
+  <a class="sub" href="#pins">Pins</a>
+  <a class="sub" href="#w-direct">0–3.3 V signals</a>
+  <a class="sub" href="#w-divider">Higher voltages</a>
+  <a class="sub" href="#w-ac">AC &amp; audio</a>
+  <a class="sub" href="#w-current">Current</a>
+  <a class="sub" href="#w-gen">Generator output</a>
+  <a href="#screen">6. Screen &amp; controls</a>
+  <a class="sub" href="#c-run">Run controls</a>
+  <a class="sub" href="#c-h">Horizontal</a>
+  <a class="sub" href="#c-v">Channels</a>
+  <a class="sub" href="#c-t">Trigger</a>
+  <a class="sub" href="#c-a">Acquire</a>
+  <a class="sub" href="#c-m">Measure</a>
+  <a class="sub" href="#c-c">Cursors</a>
+  <a class="sub" href="#c-math">Math channels</a>
+  <a class="sub" href="#c-d">Display &amp; FFT</a>
+  <a class="sub" href="#c-g">Signal generator</a>
+  <a class="sub" href="#c-data">Data</a>
+  <a class="sub" href="#c-keys">Mouse &amp; keyboard</a>
+  <a class="sub" href="#themes">Colours</a>
+  <a href="#experiments">7. Experiments</a>
+  <a href="#trouble">8. Troubleshooting</a>
+</nav>
+
+<main>
+<h1>ESP32 Scope — User guide</h1>
+<p class="lead">A browser-based oscilloscope for an ESP32 DevKit: up to four channels, triggering, measurements with statistics, cursors, math channels with derivatives and integrals, FFT, XY mode, a test-signal generator and separate body and screen colours. The version is shown at the end of this page.</p>
+
+<!-- ============================================================ 1 -->
+<h2 id="overview">1. Overview</h2>
+<p>The scope has two halves. <b>The ESP32</b> reads voltages with its built-in analogue-to-digital converter (ADC). <b>The browser page</b> (<code>scope.html</code>) talks to the ESP32 over the USB cable using Web Serial, and does everything a scope's screen and front panel do. Nothing is installed on the computer and no internet connection is needed.</p>
+<p>The ESP32 can feed the scope in three ways; the page detects which one automatically:</p>
+<div class="cols">
+  <div class="card"><h4>ESP32-DSO firmware</h4>The ESP32 does nothing but measure. Fastest (tens of thousands of samples per second), triggers on the chip, peak detect, hi-res and a signal generator. <a href="#q-fw">Set up →</a></div>
+  <div class="card"><h4>ScopeProbe library</h4>Two lines added to <em>your own</em> sketch. The ESP32 keeps doing its job and streams readings in the background (up to 2000 per second). <a href="#q-probe">Set up →</a></div>
+  <div class="card"><h4>Plain text</h4>Any sketch that prints lines like <code>12345,1650</code> (time in ms, value in mV). <a href="#q-text">Details →</a></div>
+</div>
+<p>A fourth source, <b>Demo</b>, runs a virtual ESP32 with a simulated RC circuit inside the page, so every control can be learned without hardware.</p>
+
+<h3 id="docs">The documents</h3>
+<div class="scroll"><table>
+<tr><th>Document</th><th>Read it when</th></tr>
+<tr><td><b>User guide</b> (this page)</td><td>You want to wire something up and use the scope. Start here.</td></tr>
+<tr><td><a href="fundamentals.html">Oscilloscope fundamentals</a></td><td>You are new to oscilloscopes, or want to know <em>why</em>: signals and the screen, sampling, the ADC, the input, aliasing, memory, the trigger, decimation and acquire modes, ETS, measurements, maths, the spectrum, with diagrams and real measurements.</td></tr>
+<tr><td><a href="reference.html">Technical reference</a></td><td>You need to know exactly how a number is produced: sample-rate rules, measurement formulas, the complete math-channel language, firmware commands and the binary protocol byte by byte.</td></tr>
+<tr><td><a href="verify.html">Verification guide</a></td><td>Before trusting the scope with a real measurement: step-by-step tests of every claim against your multimeter, with pass criteria and a record sheet.</td></tr>
+<tr><td><a href="tests.html">Self-test</a></td><td>To check the calculations in your browser (one click, no hardware).</td></tr>
+</table></div>
+<div class="warn"><p><b>Treat readings as unverified until you have done the verification guide on your board.</b> The software is tested and the firmware runs on hardware, but its accuracy has not been confirmed on enough boards yet, and every ESP32's ADC is slightly different.</p></div>
+
+<h3 id="folder">What is in the folder</h3>
+<p>The zip download has these files side by side. In the source repository the pages are in its <code>docs/</code> folder (the published website), with <code>firmware/</code> and <code>tools/</code> beside it.</p>
+<div class="scroll"><table>
+<tr><th>Path</th><th>What it is</th></tr>
+<tr><td><code>index.html</code></td><td>The home page: links to the scope, the firmware installer and the documents.</td></tr>
+<tr><td><code>scope.html</code></td><td>The scope. Open it in Chrome or Edge. Keep it next to the <code>js</code>, <code>css</code> and <code>img</code> folders.</td></tr>
+<tr><td><code>manual.html</code>, <code>fundamentals.html</code>, <code>reference.html</code>, <code>verify.html</code>, <code>tests.html</code></td><td>The five documents above.</td></tr>
+<tr><td><code>firmware/esp32-dso/</code></td><td>PlatformIO project: the dedicated oscilloscope firmware.</td></tr>
+<tr><td><code>firmware/probe-example/</code></td><td>PlatformIO project: an example sketch (RC charge/discharge) with the probe library. The library itself is <code>lib/ScopeProbe/ScopeProbe.h</code>.</td></tr>
+<tr><td><code>tools/dso_read.py</code></td><td>A small Python client for the firmware, for logging or writing your own software.</td></tr>
+<tr><td><code>flash/</code></td><td>The ready-made firmware file (<code>esp32-dso-1.5.1.bin</code>, written at address 0) and the installer's description of it.</td></tr>
+<tr><td><code>js/</code>, <code>css/</code>, <code>img/</code>, <code>icons/</code>, <code>vendor/</code></td><td>Parts of the pages. <code>js/dsp.js</code> holds all measurement and maths code; <code>vendor/esp-web-tools</code> is the firmware installer (Apache-2.0 licence).</td></tr>
+<tr><td><code>manifest.webmanifest</code>, <code>sw.js</code></td><td>Let the published site be installed as an app that works offline.</td></tr>
+</table></div>
+<p>Key numbers (input range, sample rate, memory, timebase) are in the <a href="reference.html#spec">specifications</a>.</p>
+
+<!-- ============================================================ 2 -->
+<h2 id="safety">2. Safety rules: read before connecting anything</h2>
+<p>An oscilloscope is the one tool you deliberately connect to live circuits. A commercial scope has protected inputs rated for hundreds of volts; the ESP32's pins have almost no protection. These rules protect the ESP32, your computer and you.</p>
+<div class="danger">
+<p><b>Never connect the ESP32 to mains (230 V / 120 V AC) or to anything directly powered from mains.</b> That includes the inside of chargers, power strips, appliances and the primary side of any power supply. There is no safe "small" version of this. The scope is for low-voltage circuits only: batteries, USB power, bench supplies and isolated adapters such as phone chargers (output side only).</p>
+</div>
+<h3>The ten rules</h3>
+<ol>
+<li><b>0 to 3.3 V at the pin, always.</b> The absolute limits are −0.3 V and 3.6 V. Anything outside can permanently damage the pin or the whole chip. The pins are <b>not 5 V tolerant</b>.</li>
+<li><b>Higher voltages need a divider</b> designed for the <em>worst case</em>, not the normal value (<a href="#w-divider">5.3</a>). A "12 V" car or adapter circuit can show 14–15 V; a USB-PD charger can switch to 20 V.</li>
+<li><b>No negative voltages.</b> Audio and other AC signals swing below 0 V: use the bias network in <a href="#w-ac">5.4</a>.</li>
+<li><b>Put a resistor in series with every input</b> (1 kΩ for fast signals, 10 kΩ or more for slow ones). If you make a wiring mistake, it limits the current into the chip's protection diodes, which often saves the pin.</li>
+<li><b>One common ground, and only ground.</b> The ESP32's GND is connected through the USB cable to your computer's ground. The scope's GND wire must go to the <em>ground</em> of the circuit you measure and nowhere else. Clipping it onto any other point creates a short circuit through the USB port (figure 1).</li>
+<li><b>Prefer running a laptop on battery</b> when you measure circuits that have their own power supply. A charging laptop may have its ground tied to the building's earth; with another earthed supply this can cause ground loops and surprise currents.</li>
+<li><b>Coils and motors make spikes.</b> Relays, solenoids and motors produce voltage spikes far above their supply when switched off (v = L · di/dt). Keep the flyback diode in place, and probe them only through a divider with a large margin.</li>
+<li><b>Don't feed a signal into an unpowered ESP32.</b> A voltage on a pin while the board is unplugged can back-power the chip through its protection diodes. Plug the ESP32 in first and unplug it last, or keep the series resistor.</li>
+<li><b>Generator output: 3.3 V logic.</b> Always use a series resistor (330 Ω minimum, 1 kΩ recommended). Never drive a large capacitor directly from a pin: at the switching edge, i = C · dV/dt is huge. The generator is <b>off</b> by default, every time you connect, and after Reset all settings.</li>
+<li><b>Capacitors bite back.</b> Observe electrolytic polarity and voltage rating, and discharge big capacitors (through a resistor) before rewiring.</li>
+</ol>
+<figure>
+<svg viewBox="0 0 880 270" class="sch" role="img" aria-label="Correct and wrong ground connections">
+  <text x="20" y="28" class="acc" style="font-weight:600">✓ Correct: one common ground</text>
+  <rect x="20" y="52" width="96" height="56" rx="6"/><text x="42" y="85">Laptop</text>
+  <line x1="116" y1="80" x2="176" y2="80"/><text x="128" y="72" class="m">USB</text>
+  <rect x="176" y="52" width="110" height="92" rx="6"/><text x="200" y="75">ESP32</text>
+  <text x="186" y="102" class="m">GPIO34</text><text x="186" y="130" class="m">GND</text>
+  <line x1="286" y1="98" x2="330" y2="98" class="acc"/><text x="336" y="103">probe point</text><text x="336" y="121" class="m">(0–3.3 V)</text>
+  <line x1="286" y1="126" x2="320" y2="126"/><line x1="320" y1="126" x2="320" y2="196"/>
+  <line x1="292" y1="196" x2="348" y2="196"/><line x1="302" y1="204" x2="338" y2="204"/><line x1="313" y1="212" x2="327" y2="212"/>
+  <text x="250" y="240">circuit's ground (−)</text>
+  <line x1="470" y1="20" x2="470" y2="250" class="dash" style="opacity:.35"/>
+  <text x="500" y="28" class="bad" style="font-weight:600">✗ Wrong: GND clipped to a live node</text>
+  <rect x="500" y="52" width="110" height="92" rx="6"/><text x="524" y="75">ESP32</text>
+  <text x="510" y="130" class="m">GND</text>
+  <line x1="610" y1="126" x2="700" y2="126" class="bad"/>
+  <rect x="700" y="102" width="150" height="48" rx="6"/><text x="716" y="131">+12 V node</text>
+  <path d="M760 152 C 740 215, 590 215, 560 148" class="bad dash"/>
+  <text x="500" y="240" class="bad">short circuit through the USB ground</text>
+</svg>
+<figcaption>Figure 1 — The scope's ground is your laptop's USB ground. Connect it to the circuit's ground, never to another point.</figcaption>
+</figure>
+
+<!-- ============================================================ 3 -->
+<h2 id="quick">3. Quick start</h2>
+<h3 id="q-demo">3.1 Demo: one minute, no hardware</h3>
+<ol>
+<li>Double-click <code>scope.html</code> (or open <code>scope.html</code>, the home page, and choose Open the scope) (Chrome or Edge recommended).</li>
+<li>Source = <b>Demo (virtual ESP32)</b>. It starts by itself: CH1 (yellow) is the voltage across a 100 nF capacitor charged through 10 kΩ; CH2 (cyan) is the 200 Hz square wave driving it (the demo switches its virtual generator on for this).</li>
+<li>Continue with <a href="#tour">section 4</a>, a short guided tour of the controls.</li>
+</ol>
+
+<h3 id="q-fw">3.2 ESP32-DSO firmware: the full oscilloscope</h3>
+<p><b>Easiest:</b> the <a href="index.html#install">firmware installer</a> on the home page writes the firmware from the browser (Chrome or Edge, on the published website; browsers block it when the page is opened from a file). Then continue at step 5 below. Without the website (for example from the zip download): the ready-made firmware file is in the <code>flash</code> folder; write it with Espressif's <code>esptool</code> (<code>pip install esptool</code>): <code>esptool --chip esp32 write_flash 0x0 flash/esp32-dso-1.5.1.bin</code>. <b>Or build it yourself</b> with PlatformIO:</p>
+<ol>
+<li>In VS Code with PlatformIO: <b>File → Open Folder…</b> and choose <code>firmware/esp32-dso</code>.</li>
+<li>Plug in the ESP32 and press <b>Upload</b> (→ in the bottom status bar). The first build downloads the ESP32 platform and takes a few minutes. <code>platformio.ini</code> offers three environments: <code>esp32dev</code> (the default, Arduino core 3.3.x), <code>esp32dev-core2</code> and <code>esp32dev-latest</code>. Upload uses the default; to try another core, choose it under PlatformIO → Project Tasks. The maximum sample rate depends on the core (<a href="reference.html#spec">reference §1</a>).</li>
+<li>If the upload stops at <code>Connecting....</code>, hold the board's <b>BOOT</b> button until writing starts.</li>
+<li><b>Close the PlatformIO serial monitor</b> if it opened: only one program can use the port.</li>
+<li>Open <code>scope.html</code>. Source = <b>USB serial</b>, Baud = <b>921600</b>, press <b>Connect</b> and pick the port (named CP210x, CH340 or CH9102 on most boards).</li>
+<li>The top bar shows <code>ESP32-DSO 1.5.1 · core … · … max (1 ch, DMA)</code>. Connect a signal to GPIO 34 (CH1) through 1 kΩ and press <b>AUTO</b>.</li>
+</ol>
+<div class="note"><p><b>Arduino IDE instead of PlatformIO:</b> make a folder named <code>esp32-dso</code>, copy <code>src/main.cpp</code> into it as <code>esp32-dso.ino</code>, choose the board <b>ESP32 Dev Module</b> and upload.</p></div>
+
+<h3 id="q-probe">3.3 Add the probe to your own sketch</h3>
+<p>Use this when the ESP32 must keep doing a job (driving a circuit, running a motor, reading a sensor) while you watch voltages.</p>
+<ol>
+<li>Copy <code>firmware/probe-example/lib/ScopeProbe</code> into your project's <code>lib/</code> folder (Arduino IDE: into <code>Documents/Arduino/libraries/</code>).</li>
+<li>Add two lines:
+<pre><code>#include &lt;ScopeProbe.h&gt;
+
+void setup() {
+  Serial.begin(921600);
+  ScopeProbe::begin({34}, 100);   // pins, samples per second
+  // ... the rest of your setup ...
+}</code></pre></li>
+<li>Upload, close the serial monitor, open <code>scope.html</code>, Source = USB serial, Baud = 921600, Connect.</li>
+</ol>
+<p>The example project <code>firmware/probe-example</code> charges a 100 µF capacitor through 100 kΩ for 60 s, discharges it for 60 s, forever, and marks each change on the scope. View it at 10 s/div. Full API: <a href="reference.html#probe">reference §8</a>.</p>
+
+<h3 id="q-text">3.4 Any sketch that prints numbers</h3>
+<pre><code>void setup() { Serial.begin(115200); }
+void loop() {
+  Serial.printf("%lu,%u\n", millis(), analogReadMilliVolts(34));   // time in ms, value in mV
+  delay(10);
+}</code></pre>
+<p>Set the scope's Baud to match <code>Serial.begin()</code>. Lines that are not numbers are shown in the log and otherwise ignored. Format details: <a href="reference.html#text">reference §9</a>.</p>
+
+<!-- ============================================================ 4 -->
+<h2 id="tour">4. First steps with a scope</h2>
+<p class="see" style="font-size:14px;color:var(--dim)">Why: <a href="fundamentals.html#screen">reading the screen</a>, <a href="fundamentals.html#trigger">the trigger</a> and <a href="fundamentals.html#modes">acquire modes</a> (fundamentals).</p>
+<p>If this is your first oscilloscope, do these six short exercises with the Demo. Each takes a few minutes and shows one idea that every scope, from this one to a lab instrument, is built around. Start with Data → <b>Reset all settings</b>.</p>
+
+<h3>Exercise 1 · Reading the screen</h3>
+<p>The screen is a graph: <b>time</b> runs left to right, <b>voltage</b> bottom to top. The grid has 10 divisions across and 8 up. <b>Time/div</b> (status bar: <i>H 1 ms/div</i>) says how much time one square represents, so the whole screen shows 10 ms. Each channel has its own <b>volts/div</b> (on its chip below the screen: CH1 500 mV/div).</p>
+<p><i>Try:</i> roll the mouse wheel over the screen to change time/div, and watch how many cycles fit. Count the squares between two rising edges of CH2 and multiply by time/div: that is the period (5 ms → 200 Hz). The small coloured tag at the left edge (<b>1</b>, <b>2</b>) marks each channel's 0 V line.</p>
+
+<h3>Exercise 2 · Making it stand still: the trigger</h3>
+<p>The scope draws a new picture many times a second. To make a repeating signal stand still, each picture must start at the same point of the wave. The <b>trigger</b> does that: it waits until the signal crosses a <b>level</b> in a chosen direction, and puts that moment at the centre (the ▼ at the top).</p>
+<p><i>Try:</i> drag the yellow ◀T marker on the right edge up and down. Inside the signal's range the picture is still and the status shows <i>Trig'd</i>. Drag it above the signal: in <b>Auto</b> mode the picture starts drifting (status <i>Auto</i>); switch Trigger → Mode to <b>Normal</b> and it freezes instead (<i>Wait</i>). Switch Edge between Rise and Fall and see which slope sits at the centre.</p>
+
+<h3>Exercise 3 · Measuring: numbers instead of counting squares</h3>
+<p>The <b>Measure</b> panel calculates values from the samples on screen. The defaults are CH1 Pk-Pk, CH2 Frequency and CH1 Rise.</p>
+<p><i>Try:</i> tick <b>Statistics</b>. Each reading now also shows μ (average over many captures), σ (how much it scatters), min, max and n. Add <b>CH1 Max</b> and <b>CH1 Top</b>, then set Readout to <b>live</b>: Max jumps with every capture because it is one single, noisy sample, while Top (the most common high level) hardly moves. Read μ when you want a steady number, and Top/Base/Amplitude for the levels of a pulse. Why, exactly: <a href="reference.html#meas-maxmin">reference §4.3</a>.</p>
+
+<h3>Exercise 4 · Cursors: measuring by hand</h3>
+<p>An RC circuit charges to 63 % of the full step in one <b>time constant</b> τ = R × C = 10 kΩ × 100 nF = 1 ms. To see the full step the capacitor must have time to charge completely, so first slow the square wave: Signal generator → Frequency <b>50</b> Hz (each half lasts 10 ms = 10 τ). Set Horizontal → Position to 4 ms (moves the trigger point, the rising edge, near the left edge) and press STOP.</p>
+<p><i>Try:</i> Cursors → <b>Time</b>. Drag line A to the moment CH1 starts rising, and line B to where CH1 reads 2.08 V (63 % of the 3.3 V step; the readout shows CH1's value at B). ΔT in the readout is τ, about 1 ms. Cursors let you measure anything the automatic measurements don't cover. Set the generator back to 200 Hz afterwards.</p>
+
+<h3>Exercise 5 · Noise and acquisition modes</h3>
+<p>Real signals carry noise. Select CH1, set its volts/div to 100 mV and drag its marker down until the top of the curve is on screen: now the fuzz is visible.</p>
+<p><i>Try:</i> Acquire → <b>Normal</b> (raw samples), then <b>Hi-Res</b> (each point averages several readings), then <b>Average</b> (averages successive pictures). Watch the fuzz and CH1's σ in the statistics. Averaging works only because the trigger lines the pictures up.</p>
+
+<h3>Exercise 6 · Math channels: calculus you can see</h3>
+<p>Channels &amp; math → <b>M1</b> and <b>M2</b>: tick <b>on</b> for both; Display → Layout → <b>Split</b>. M1 = <code>(v2 - v1) / R</code> is the current through the resistor (Ohm's law, from two measured voltages). M2 = <code>C * dv1</code> is the capacitor's current calculated from how fast its voltage changes: i = C · dV/dt. The two traces lie on top of each other (figure 6). Change the <b>d/dt window</b> and watch M2's roughness change: derivatives magnify noise (<a href="reference.html#math-calc">reference §5.4</a>).</p>
+
+<!-- ============================================================ 5 -->
+<h2 id="wiring">5. Wiring the inputs</h2>
+<h3 id="pins">5.1 Which pins</h3>
+<div class="scroll"><table>
+<tr><th>GPIO</th><th>Scope use</th><th>Notes</th></tr>
+<tr><td>34</td><td>CH1 (default)</td><td>Input-only, ADC1 channel 6</td></tr>
+<tr><td>35</td><td>CH2 (default)</td><td>Input-only, ADC1 channel 7</td></tr>
+<tr><td>32</td><td>CH3 (default)</td><td>ADC1 channel 4</td></tr>
+<tr><td>33</td><td>CH4 (default)</td><td>ADC1 channel 5</td></tr>
+<tr><td>36 (VP), 39 (VN)</td><td>optional inputs</td><td>Input-only, ADC1 channels 0 and 3</td></tr>
+<tr><td>25</td><td>generator (default)</td><td>Also allowed: 26, 27, 4, 13, 14, 16–19, 21–23</td></tr>
+</table></div>
+<p>Only ADC1 pins are used, because the second ADC stops working whenever Wi-Fi is on. Avoid GPIO 0, 2, 5, 12 and 15 (they decide how the chip boots), 6–11 (wired to the flash memory) and 1/3 (the USB serial link). An input with nothing connected reads random values: that is normal, not a fault.</p>
+
+<h3 id="w-direct">5.2 Signals between 0 and 3.3 V</h3>
+<p class="see" style="font-size:14px;color:var(--dim)">Why: <a href="fundamentals.html#input">the input: what your circuit sees</a> (fundamentals).</p>
+<figure>
+<svg viewBox="0 0 640 190" class="sch" role="img" aria-label="Direct input with series resistor">
+  <text x="16" y="56">Signal 0–3.3 V</text>
+  <line x1="130" y1="50" x2="190" y2="50"/><rect x="190" y="42" width="60" height="16"/><text x="196" y="34" class="m">1–10 kΩ</text>
+  <line x1="250" y1="50" x2="460" y2="50"/><circle cx="340" cy="50" r="4" class="dot"/>
+  <text x="468" y="56" class="m">GPIO34 (CH1)</text>
+  <line x1="340" y1="50" x2="340" y2="96" class="dash"/>
+  <line x1="322" y1="96" x2="358" y2="96" class="dash"/><line x1="322" y1="106" x2="358" y2="106" class="dash"/>
+  <line x1="340" y1="106" x2="340" y2="150" class="dash"/>
+  <text x="368" y="106">10–100 nF (optional, slow signals)</text>
+  <line x1="130" y1="150" x2="460" y2="150"/><circle cx="340" cy="150" r="4" class="dot"/>
+  <text x="16" y="156">Signal GND</text><text x="468" y="156" class="m">ESP32 GND</text>
+</svg>
+<figcaption>Figure 2 — Direct input. The series resistor protects the pin; the optional capacitor steadies readings of slowly changing voltages (it also slows fast edges).</figcaption>
+</figure>
+<p>A capacitor at the pin steadies readings. With the series resistor it forms a low-pass filter (10 kΩ × 100 nF → about 160 Hz), so use it only for slow signals. For fast signals keep the resistor at about 1 kΩ and leave the capacitor out.</p>
+<p>The ADC is accurate between about 0.15 and 2.45 V. Near 0 V it stops at about 0.1 V (the channel chip shows <i>floor</i>), and above about 3.1 V it stops rising (red <b>CLIP</b>). Both markers mean "the reading is not the real voltage here".</p>
+
+<h3 id="w-divider">5.3 Higher voltages: divider probes</h3>
+<p class="see" style="font-size:14px;color:var(--dim)">Why: <a href="fundamentals.html#input-probes">probes and dividers</a> (fundamentals).</p>
+<figure>
+<svg viewBox="0 0 640 230" class="sch" role="img" aria-label="Resistor divider probe">
+  <text x="16" y="56">Signal (up to V<tspan font-size="11" dy="4">max</tspan><tspan dy="-4">)</tspan></text>
+  <line x1="150" y1="50" x2="200" y2="50"/><rect x="200" y="42" width="60" height="16"/><text x="218" y="34" class="m">R1</text>
+  <line x1="260" y1="50" x2="460" y2="50"/><circle cx="340" cy="50" r="4" class="dot"/>
+  <text x="468" y="56" class="m">GPIO34</text>
+  <line x1="340" y1="50" x2="340" y2="90"/><rect x="332" y="90" width="16" height="56"/><text x="300" y="124" class="m">R2</text>
+  <line x1="340" y1="146" x2="340" y2="186"/>
+  <line x1="400" y1="50" x2="400" y2="104" class="dash"/><line x1="384" y1="104" x2="416" y2="104" class="dash"/><line x1="384" y1="113" x2="416" y2="113" class="dash"/><line x1="400" y1="113" x2="400" y2="186" class="dash"/>
+  <text x="424" y="114">10 nF optional</text>
+  <line x1="150" y1="186" x2="460" y2="186"/><circle cx="340" cy="186" r="4" class="dot"/><circle cx="400" cy="186" r="4" class="dot"/>
+  <text x="16" y="192">Signal GND</text><text x="468" y="192" class="m">ESP32 GND</text>
+  <text x="16" y="222" class="acc">Probe factor = (R1 + R2) / R2</text>
+</svg>
+<figcaption>Figure 3 — Divider probe. Set the channel's <b>Probe</b> menu to the factor and the scope shows the real voltage.</figcaption>
+</figure>
+<div class="scroll"><table>
+<tr><th>R1</th><th>R2</th><th class="n">Factor</th><th class="n">Accurate up to</th><th class="n">Absolute max</th><th>Good for</th></tr>
+<tr><td>10 kΩ</td><td>10 kΩ</td><td class="n">×2</td><td class="n">4.9 V</td><td class="n">7.2 V</td><td>5 V logic, USB 5 V</td></tr>
+<tr><td>47 kΩ</td><td>10 kΩ</td><td class="n">×5.7</td><td class="n">13.9 V</td><td class="n">20 V</td><td>9 V and 12 V circuits</td></tr>
+<tr><td>100 kΩ</td><td>10 kΩ</td><td class="n">×11</td><td class="n">26.9 V</td><td class="n">39 V</td><td>USB-PD up to 20 V</td></tr>
+</table></div>
+<p>"Accurate up to" keeps the pin at 2.45 V; "absolute max" puts 3.6 V on the pin. Resistors have 1–5 % tolerance, so for best accuracy measure one known voltage with your multimeter and enter the exact factor as a <b>custom…</b> probe value: factor = multimeter reading ÷ scope reading with probe ×1.</p>
+<div class="warn"><p><b>USB-PD and Quick Charge adapters</b> deliver 5 V until something asks for more, then 9, 12, 15 or 20 V. Check the output with the multimeter before connecting, and size the divider for the highest voltage the adapter can make.</p></div>
+
+<h3 id="w-ac">5.4 AC and audio signals (biased input)</h3>
+<p class="see" style="font-size:14px;color:var(--dim)">Why: <a href="fundamentals.html#screen-coupling">AC coupling</a> and <a href="fundamentals.html#alias-filter">anti-alias filters</a> (fundamentals).</p>
+<p>The ADC cannot read below 0 V, so an AC signal is lifted onto a steady 1.65 V "bias", and the scope removes the bias again with <b>AC coupling</b>.</p>
+<figure>
+<svg viewBox="0 0 700 270" class="sch" role="img" aria-label="AC coupled biased input">
+  <text x="16" y="136">Signal (AC)</text>
+  <line x1="110" y1="130" x2="160" y2="130"/>
+  <line x1="160" y1="114" x2="160" y2="146"/><line x1="170" y1="114" x2="170" y2="146"/><text x="146" y="104" class="m">1 µF</text>
+  <line x1="170" y1="130" x2="210" y2="130"/><rect x="210" y="122" width="60" height="16"/><text x="216" y="114" class="m">47 kΩ</text>
+  <line x1="270" y1="130" x2="560" y2="130"/><circle cx="360" cy="130" r="4" class="dot"/><text x="568" y="136" class="m">GPIO34</text>
+  <line x1="360" y1="130" x2="360" y2="96"/><rect x="352" y="40" width="16" height="56"/><text x="376" y="72" class="m">100 kΩ</text>
+  <line x1="360" y1="40" x2="360" y2="24"/><text x="340" y="18" class="m">3.3 V</text>
+  <line x1="360" y1="130" x2="360" y2="160"/><rect x="352" y="160" width="16" height="56"/><text x="376" y="192" class="m">100 kΩ</text>
+  <line x1="360" y1="216" x2="360" y2="236"/>
+  <line x1="480" y1="130" x2="480" y2="176" class="dash"/><line x1="464" y1="176" x2="496" y2="176" class="dash"/><line x1="464" y1="185" x2="496" y2="185" class="dash"/><line x1="480" y1="185" x2="480" y2="236" class="dash"/>
+  <text x="504" y="186">1–2.2 nF optional</text>
+  <line x1="110" y1="236" x2="560" y2="236"/><circle cx="360" cy="236" r="4" class="dot"/><circle cx="480" cy="236" r="4" class="dot"/>
+  <text x="16" y="242">Signal GND</text><text x="568" y="242" class="m">ESP32 GND</text>
+</svg>
+<figcaption>Figure 4 — Biased input. The two 100 kΩ resistors hold the pin at 1.65 V; the 47 kΩ resistor protects the pin and halves the signal.</figcaption>
+</figure>
+<ul>
+<li><b>Scope settings:</b> coupling <b>AC</b>, probe <b>custom 1.94</b>. The factor is (47 kΩ + 50 kΩ) ÷ 50 kΩ, because the two 100 kΩ resistors act like 50 kΩ for the AC signal.</li>
+<li><b>Input range:</b> about ±1.5 V peak (≈ 1 V RMS). For stronger signals, such as a DAC at full volume (2 V RMS ≈ ±2.8 V peak), use 150 kΩ instead of 47 kΩ: factor (150 + 50) ÷ 50 = 4.</li>
+<li><b>Lowest frequency:</b> 1 ÷ (2π × 97 kΩ × 1 µF) ≈ 1.6 Hz.</li>
+<li>The optional 1–2.2 nF capacitor removes content too fast for the ADC to sample correctly (see <a href="reference.html#limits">aliasing</a>).</li>
+</ul>
+<div class="note"><p>For audio, expect a useful view up to a few kHz and roughly 9 effective bits. This shows waveforms and pitch well, but it is not a distortion analyser.</p></div>
+
+<h3 id="w-current">5.5 Measuring current</h3>
+<p>The ADC measures voltage, so current is measured as the voltage across a known resistor (i = v ÷ R):</p>
+<ul>
+<li><b>Two-point method:</b> measure both ends of a resistor and let a math channel calculate <code>(v2 - v1) / R</code>. Both ends must stay within 0–3.3 V.</li>
+<li><b>Low-side shunt:</b> a small resistor (for example 1 Ω) between the load and ground; set the channel's probe factor to 1 ÷ R and its unit to <b>A</b>. A 1 Ω shunt gives 1 V per amp.</li>
+<li>For accurate DC current and power, a dedicated current-sense module (for example an INA219) is better than the ESP32's ADC.</li>
+</ul>
+
+<h3 id="w-gen">5.6 Generator output</h3>
+<p>With the ESP32-DSO firmware, the <b>Signal generator</b> panel drives one pin: steady <b>High</b> (3.3 V) or <b>Low</b> (0 V), a <b>Square</b> wave from 0.01 Hz to 1 MHz with adjustable duty cycle, or (firmware 1.5.0) a <b>Sine</b> wave from GPIO25 or GPIO26 (the DAC pins; 130.6 Hz – 200 kHz; amplitude ±0.2, ±0.4, ±0.8 V, or ±1.6 V which clips; centred near 1.62 V). The sine comes from an internal RC oscillator: only whole multiples of about 130.6 Hz exist, so the Frequency field jumps to the nearest one (type 1 000 and it becomes 1 044.8 Hz; ↑ ↓ move one step), and even that is accurate to only about ±5 % and drifts, so read the real frequency from the scope; it has a small DAC glitch at mid-scale on the falling half (visible in ETS).  Below 100 Hz the firmware makes the wave with a timer (any frequency, edges accurate to about 0.1 ms); from 100 Hz the LEDC hardware makes it (whole hertz). Duty 0 % or 100 % gives a constant level. Connect it through a series resistor (330 Ω minimum, 1 kΩ is a good default). The output starts <b>Off</b> (high impedance) every time the scope connects. A ready-made circuit for experiments, which keeps all voltages in the ADC's accurate range, is the <a href="verify.html#e">test RC circuit</a> in the verification guide.</p>
+
+<!-- ============================================================ 6 -->
+<h2 id="screen">6. The screen and controls</h2>
+<figure>
+<img src="img/screen-annotated.jpg" alt="Annotated screenshot of the scope" width="1400" height="860">
+<figcaption>Figure 5 — The scope window (Demo source, stopped, statistics on).</figcaption>
+</figure>
+<ol class="legend">
+<li><b>Source</b>: USB serial, Demo or Log file.</li>
+<li><b>Connect</b> / Disconnect, and what is connected.</li>
+<li><b>Status bar</b>: run state, trigger state, time/div, delay, sample rate (Sa), points on screen, trigger setting, frames per second (and damaged frames, if any).</li>
+<li><b>Screen</b>: 10 × 8 divisions.</li>
+<li><b>Channel marker</b>: that channel's 0 V line. Drag it to move the trace.</li>
+<li><b>Trigger level marker</b>: drag it to set the level.</li>
+<li><b>Trigger point</b> (t = 0). Drag the screen to see before/after.</li>
+<li><b>Channel chips</b>: scale and settings; red <b>CLIP</b> or <i>floor</i> when the input has been outside the ADC range within the last second. Click to select, double-click to switch on/off.</li>
+<li><b>Measurements</b>, with statistics when ticked.</li>
+<li><b>RUN/STOP, SINGLE, AUTO, FORCE</b>.</li>
+<li><b>Settings tabs</b>: Scope (horizontal, channels &amp; math), Trig/Acq (trigger, acquire), Measure (+ cursors), Display (+ FFT, colours), Gen (signal generator), Data (export, calibration, log).</li>
+<li>The open tab's settings.</li>
+<li><b>Splitter</b>: drag to make the panel wider; groups then sit side by side. Double-click resets the width.</li>
+<li><b>Manual</b>: opens this guide (links to the other documents at the top).</li>
+</ol>
+<p>Every <b>− value +</b> control also follows the mouse wheel while the pointer is over the value, and the +/− buttons repeat when held. Clicking a channel chip selects it and opens its settings in the Scope tab.</p>
+
+<h3 id="c-run">6.1 Run controls</h3>
+<p class="see" style="font-size:14px;color:var(--dim)">Why: <a href="fundamentals.html#trig-modes">Auto, Normal and Single</a> (fundamentals).</p>
+<div class="scroll"><table>
+<tr><th>Control</th><th>What it does</th></tr>
+<tr><td><b>RUN / STOP</b> <kbd>Space</kbd></td><td>STOP freezes the picture. Zoom, pan, cursors, measurements and math still work on the frozen data. In text and roll modes recording continues in the background, so you can drag back through the history (up to about a million samples).</td></tr>
+<tr><td><b>SINGLE</b> <kbd>S</kbd></td><td>Waits for one trigger, captures it, stops (in both Auto and Normal trigger mode). For one-off events: a button press, power-up. In Roll mode it records one full screen and stops.</td></tr>
+<tr><td><b>AUTO</b> <kbd>A</kbd></td><td>Autoset: looks for a repeating signal of at least 100 mV peak-to-peak and sets volts/div, time/div (Y-T mode) and the trigger level. If it finds none, it only sets the vertical scale and leaves the time base alone, and says so. Noise smaller than that is not treated as a signal.</td></tr>
+<tr><td><b>FORCE</b> <kbd>F</kbd></td><td>Captures now, without waiting for a trigger.</td></tr>
+</table></div>
+<p>The two badges at the top left of the screen show the state. The first is the <b>run control</b>, what the keys have set:</p>
+<div class="scroll"><table>
+<tr><th>Badge 1</th><th>Meaning</th></tr>
+<tr><td><b>RUN</b></td><td>Acquiring continuously.</td></tr>
+<tr><td><b>SINGLE</b></td><td>Armed for one capture; becomes STOP when it has it.</td></tr>
+<tr><td><b>STOP</b></td><td>Not acquiring. The last picture stays on screen.</td></tr>
+</table></div>
+<p>The second is the <b>trigger status</b>, what is actually happening (the same idea as RUN/STOP/T'D/WAIT/AUTO on bench scopes; hover over it for a one-line explanation):</p>
+<div class="scroll"><table>
+<tr><th>Badge 2</th><th>Meaning</th><th>What to do</th></tr>
+<tr><td><b>Trig'd</b></td><td>Every picture starts at a trigger: the signal crossed the level in the chosen direction. The picture is synchronised.</td><td>Nothing: this is the normal working state.</td></tr>
+<tr><td><b>Auto</b></td><td>Trigger mode is Auto, but the signal never crossed the level, so the scope captures without a trigger to keep showing something. The picture is <em>not</em> synchronised and drifts on a repeating signal. On a steady (DC) voltage this is expected, since there is nothing to trigger on.</td><td>Move the level into the signal (or press 50%).</td></tr>
+<tr><td><b>Wait</b></td><td>Normal mode or SINGLE: waiting for the signal to cross the level. Nothing new appears until it does.</td><td>Check the level and source, or press FORCE.</td></tr>
+<tr><td><b>Armed</b></td><td>Settings just changed: recording the first capture with them.</td><td>Wait a moment (up to one screen time).</td></tr>
+<tr><td><b>Roll</b></td><td>Roll mode: continuous scrolling, the trigger is not used.</td><td>—</td></tr>
+<tr><td><b>Stop</b></td><td>Not acquiring.</td><td>RUN/STOP or SINGLE.</td></tr>
+</table></div>
+
+<h3 id="c-h">6.2 Horizontal (time)</h3>
+<p class="see" style="font-size:14px;color:var(--dim)">Why: <a href="fundamentals.html#memory">memory, record length and the time base</a>; <a href="fundamentals.html#mem-roll">roll mode</a> (fundamentals).</p>
+<div class="scroll"><table>
+<tr><th>Control</th><th>What it does</th></tr>
+<tr><td><b>Mode</b></td><td>How the horizontal axis works, as on bench scopes:
+<ul><li><b>Y-T</b> (default): voltage against time, each picture triggered.</li>
+<li><b>Roll</b>: the trace scrolls continuously from right to left like a chart recorder, the screen updates smoothly, and the trigger is not used. Only at 50 ms/div and slower: choosing Roll at a faster time base sets 50 ms/div (bench scopes have a similar lower limit, typically 50–500 ms/div).</li>
+<li><b>X-Y</b>: one channel against another (Lissajous figures, phase, component curves). Pick the two traces in Display → X-Y.</li></ul></td></tr>
+<tr><td><b>Time/div</b></td><td>5 µs to 50 s per division (the fastest step depends on the ADC engine: about 5 µs with DMA, 50 µs with analogRead) (wheel over the screen, or <kbd>[</kbd> <kbd>]</kbd>). The sample rate follows automatically: in Normal mode as fast as memory and the USB link allow, in Hi-Res about 1000 averaged points per screen (rules and a table: <a href="reference.html#acq-plan">reference §3.1</a>). At very short time/div there may be only a handful of points: switch Display → Draw to <b>Dots</b> to see the real samples.</td></tr>
+<tr><td><b>Position</b></td><td>Moves the trigger point left or right; 0 puts it in the centre. With the firmware it stays on screen (±5 divisions), because the capture holds exactly one screen. Not used while rolling (there is no trigger point); when stopped, drag the screen to look back.</td></tr>
+<tr><td><b>Auto roll</b></td><td>In Y-T and X-Y mode: switch to rolling by itself from the chosen time/div (default 100 ms/div; 50, 100, 200 or off), like the "Roll: Auto" setting on some bench scopes. With it off, slow time bases stay triggered but each picture waits for a whole screen to be recorded, so they update only a few times per second (<a href="reference.html#acq-rate">reference §3.4</a>).</td></tr>
+</table></div>
+
+<h3 id="c-v">6.3 Channels (vertical)</h3>
+<p class="see" style="font-size:14px;color:var(--dim)">Why: <a href="fundamentals.html#screen-markers">vertical position</a>, <a href="fundamentals.html#screen-coupling">coupling</a> and <a href="fundamentals.html#screen-zoom">what volts/div does</a> (fundamentals).</p>
+<div class="scroll"><table>
+<tr><th>Control</th><th>What it does</th></tr>
+<tr><td><b>on</b>, <b>label</b></td><td>Show/hide; a short name for the chip.</td></tr>
+<tr><td><b>Input</b></td><td>Which GPIO this channel reads (firmware). In text mode CH1 is the first value column, CH2 the second, and so on.</td></tr>
+<tr><td><b>Volts/div</b>, <b>Position</b></td><td>Scale and vertical offset (Shift + wheel; <kbd>−</kbd> <kbd>=</kbd>; <kbd>↑</kbd> <kbd>↓</kbd>). Changing volts/div zooms about the <em>centre line</em>: whatever voltage is on the centre line stays there, as on a bench scope. Position can move the trace as far as needed to bring any voltage to the centre (a channel's centre may be up to 2 × its full scale away from 0 V, and never less than ±12 divisions).</td></tr>
+<tr><td><b>Coupling</b></td><td><b>DC</b> shows the real voltage. <b>AC</b> subtracts the average of what is on screen, so a small wiggle on a large DC level can be magnified. The pin still sees the full voltage.</td></tr>
+<tr><td><b>Invert</b></td><td>Flips the trace (−v).</td></tr>
+<tr><td><b>Probe</b></td><td>Multiplies by the divider factor (×1, ×2, ×5.7, ×10, ×11, custom).</td></tr>
+<tr><td><b>BW limit</b></td><td>Moving average over 3–99 samples: removes fuzz, rounds sharp edges.</td></tr>
+<tr><td><b>Unit</b></td><td>V by default; A with a shunt (5.5).</td></tr>
+</table></div>
+<p>The order in which these are applied matters in some cases: <a href="reference.html#chain">reference §2</a>.</p>
+
+<h3 id="c-t">6.4 Trigger</h3>
+<p class="see" style="font-size:14px;color:var(--dim)">Why: <a href="fundamentals.html#trigger">the trigger</a> (fundamentals).</p>
+<div class="scroll"><table>
+<tr><th>Control</th><th>What it does</th></tr>
+<tr><td><b>Mode</b></td><td><b>Auto</b> shows the signal even when no trigger comes: it free-runs after waiting 0.6 screen widths (at least 50 ms, at most 2 s). A signal that repeats more slowly than that is forced most of the time, as on a bench scope. <b>Normal</b> only updates on a trigger and otherwise keeps the last picture (<i>Wait</i>): use it for slow signals, one-off events and anything Auto does not hold still.</td></tr>
+<tr><td><b>Source</b></td><td>The channel that is watched. With the firmware it must be switched on.</td></tr>
+<tr><td><b>Edge</b></td><td>Rising ↑, falling ↓ or both ↕.</td></tr>
+<tr><td><b>Level</b>, <b>50%</b></td><td>The voltage to cross; 50% sets it to the middle of the signal.</td></tr>
+<tr><td><b>Noise reject</b></td><td>Larger hysteresis: the signal must move further from the level before the next crossing counts. Use it when a noisy edge triggers at random points.</td></tr>
+<tr><td><b>Holdoff</b></td><td>Ignore new triggers for this long after one (text streams). For bursts of pulses.</td></tr>
+</table></div>
+<p>The trigger works in Y-T and X-Y mode at any time base below the roll threshold. Its status is the second badge (6.1). In Roll mode the Trigger settings are dimmed and marked <i>roll: not used</i>. Details, including trigger interpolation: <a href="reference.html#acq-trig">reference §3.3</a>.</p>
+
+<h3 id="c-a">6.5 Acquire</h3>
+<p class="see" style="font-size:14px;color:var(--dim)">Why: <a href="fundamentals.html#decimation">decimation</a>, <a href="fundamentals.html#modes">acquire modes</a> and <a href="fundamentals.html#ets">ETS</a> (fundamentals).</p>
+<div class="scroll"><table>
+<tr><th>Mode</th><th>What the ESP32 does</th><th>Use it for</th></tr>
+<tr><td><b>Normal</b></td><td>One reading per point, as many points as memory and the link allow.</td><td>The raw truth, including noise. Keeps the highest sample rate at slow time bases.</td></tr>
+<tr><td><b>Peak</b></td><td>Reads continuously and keeps the lowest and highest value between points; drawn as a band.</td><td>Catching short spikes at slow time bases. With DMA every conversion at the full ADC rate is inspected. No effect when the ESP32 is already at its maximum rate.</td></tr>
+<tr><td><b>Hi-Res</b> (default)</td><td>About 1000 points per screen; each one is the average of every reading taken during its interval.</td><td>Smooth traces, more effective bits, and no false slow waves from signals faster than the sample rate. Best for slow time bases and before taking derivatives.</td></tr>
+<tr><td><b>Average</b></td><td>Averages successive triggered captures (2–64).</td><td>Repetitive signals with a stable trigger.</td></tr>
+<tr><td><b>ETS</b></td><td>Equivalent-time sampling: takes the longest record at full speed (24 000 readings, 96 ms with one channel), measures the signal's period from it and places every reading at its position inside one period.</td><td>The fine detail of <b>repeating</b> signals: edges of tens of ns, far beyond 250 kSa/s. Time bases down to 50 ns/div (only in ETS). Needs ADC = DMA, at least 20 periods per record and a signal below half the sample rate.</td></tr>
+</table></div>
+<p><b>ETS in practice.</b> The top bar's <b>Sa</b> then shows the <em>equivalent</em> rate (for example <code>94.9 MSa/s ETS</code> = one point every 10.5 ns) and the Acquire settings show the period found, the points per period and the step between them. The status chip warns when ETS cannot help: <b>locked, little gain</b> (the period is a whole number or simple fraction of the 4 µs reading interval, often with the board's own generator at round frequencies: shift the frequency slightly), <b>not repeating</b>, <b>too few periods</b>, <b>level outside</b> (the period is measured from the trigger-level crossings), <b>signal too fast</b>. Smooth signals from an oscillator that drifts (the ESP32's sine, a 555) are followed automatically; the Acquire line then says <em>follows the source's drift</em>. Updates are slow (1–2 per second). How and why it works: <a href="fundamentals.html#ets">fundamentals, ETS</a>; exact algorithm: <a href="reference.html#acq-ets">reference §3.7</a>.</p>
+<p><b>ADC</b> chooses how the ESP32 reads its inputs. <b>DMA (fast)</b>: the ADC converts continuously in hardware, up to the maximum the board measured for itself at start-up (250 kSa/s on the test board, about 11 × analogRead; shared by the channels; shown in the top bar and as <code>dma probe:</code> in the log). <b>analogRead</b>: the CPU takes each reading, about 22 kSa/s; the engine of earlier versions, kept for comparison and as a fallback. DMA needs firmware 1.4.0 built with Arduino core 3.x; otherwise the choice is greyed out (hover over it for the reason). With DMA, Hi-Res averages many more readings per point, so traces are cleaner too. Details: <a href="reference.html#acq-dma">reference §3.6</a>.</p>
+<p><b>Memory</b> sets the points per capture. <b>auto</b> lets the scope choose: up to 24 000 points (shared by the channels) in Normal, Peak and Average, about 1000 in Hi-Res. A fixed number trades detail against updates per second, because larger captures take longer to send.</p>
+
+<h3 id="c-m">6.6 Measure</h3>
+<p class="see" style="font-size:14px;color:var(--dim)">Why: <a href="fundamentals.html#meas">automatic measurements</a> (fundamentals).</p>
+<p>Choose a source and a measurement, press <b>Add</b> (up to 12); × removes one. Measurements use the samples on screen, so show at least two full periods for frequency-type readings.</p>
+<div class="scroll"><table>
+<tr><th>Measurement</th><th>Meaning</th></tr>
+<tr><td>Pk-Pk, Max, Min</td><td>Highest − lowest; highest; lowest sample. Include every spike, so they jump around with noise.</td></tr>
+<tr><td>Mean</td><td>Average: the DC value.</td></tr>
+<tr><td>RMS / AC RMS</td><td>Root-mean-square with / without the DC part. For a sine: amplitude ÷ √2.</td></tr>
+<tr><td>Top / Base / Amplitude</td><td>Most common high and low level; Amplitude = Top − Base. Ignore spikes and overshoot: use these for pulses and square waves.</td></tr>
+<tr><td>Frequency / Period</td><td>From crossings of the middle level, averaged over the screen.</td></tr>
+<tr><td>Duty, +Width, −Width</td><td>High time ÷ period; high time; low time.</td></tr>
+<tr><td>Rise / Fall</td><td>10 % → 90 % time of an edge (and back). For an RC charge that settles fully: 2.2 τ.</td></tr>
+<tr><td>Area</td><td>∫ v dt across the screen (V·s).</td></tr>
+</table></div>
+<p>Any reading can also be used by name in a formula, for example <code>freq1</code> or <code>pp1</code> (<a href="#c-math">6.8 Math channels</a>).</p>
+<p><b>Statistics</b> adds μ (mean), σ (spread), min, max and n over many captures, and restarts by itself whenever you change a setting. <b>Readout</b> sets how often the numbers refresh (4 per second by default, like a bench scope). <b>Mark max/min</b> labels the extremes of the selected trace. Exact formulas: <a href="reference.html#meas">reference §4</a>.</p>
+
+<h3 id="c-c">6.7 Cursors</h3>
+<p class="see" style="font-size:14px;color:var(--dim)">Why: <a href="fundamentals.html#cursors">cursors</a> (fundamentals).</p>
+<div class="scroll"><table>
+<tr><th>Mode</th><th>What it does</th></tr>
+<tr><td><b>Time</b></td><td>Two vertical lines A and B: their times, ΔT, 1/ΔT, and every trace's value at A and B.</td></tr>
+<tr><td><b>Level</b></td><td>Two horizontal lines on the chosen trace, with their difference.</td></tr>
+<tr><td><b>Both</b></td><td>All four. Drag the lines; <kbd>C</kbd> cycles the modes; Reset puts them back.</td></tr>
+</table></div>
+
+<h3 id="c-math">6.8 Math channels</h3>
+<p class="see" style="font-size:14px;color:var(--dim)">Why: <a href="fundamentals.html#math">maths channels, derivative and integral</a> (fundamentals).</p>
+<p>M1–M4 calculate a new trace from the channels, sample by sample, using a formula. The most used names:</p>
+<div class="scroll"><table>
+<tr><th>Write</th><th>Means</th></tr>
+<tr><td><code>v1 … v4</code></td><td>CH1–CH4 as displayed</td></tr>
+<tr><td><code>dv1 … dv4</code></td><td>dv/dt (units per second)</td></tr>
+<tr><td><code>iv1 … iv4</code></td><td>∫ v dt, from zero at the left edge of the screen</td></tr>
+<tr><td><code>t</code></td><td>time in seconds (0 at the trigger)</td></tr>
+<tr><td><code>m1 … m3</code></td><td>earlier math channels</td></tr>
+<tr><td><code>freq1</code> <code>pp1</code> <code>mean1</code> <code>acrms2</code> …</td><td><b>live readings</b>: the numbers of the Measure list, one value for the whole screen (table below)</td></tr>
+<tr><td><code>+ − * / ^</code>, <code>( )</code></td><td>arithmetic; <code>^</code> is power</td></tr>
+<tr><td><code>sin exp log sqrt abs sq db clip min max …</code></td><td>functions (<code>log</code> is the natural log). All of them: <a href="reference.html#math-fn">reference §5.3</a></td></tr>
+</table></div>
+<p>Put your own constants in the box, one per line (<code>R = 10e3</code>). Useful formulas:</p>
+<div class="scroll"><table>
+<tr><th>Formula</th><th>Unit</th><th>What it shows</th></tr>
+<tr><td><code>(v2 - v1) / R</code></td><td>A</td><td>Current through a resistor between CH2 and CH1</td></tr>
+<tr><td><code>C * dv1</code></td><td>A</td><td>Capacitor current, i = C · dV/dt</td></tr>
+<tr><td><code>sq(v2 - v1) / R</code></td><td>W</td><td>Power in the resistor</td></tr>
+<tr><td><code>0.5 * C * sq(v1)</code></td><td>J</td><td>Energy stored in the capacitor</td></tr>
+<tr><td><code>3.3 * (1 - exp(-t / tau))</code></td><td>V</td><td>Theoretical RC charge curve, drawn over the measured one</td></tr>
+<tr><td><code>iv1</code></td><td>V·s</td><td>Integral: a square wave becomes a triangle</td></tr>
+<tr><td><code>db(v2 / v1)</code></td><td>dB</td><td>Gain between two signals</td></tr>
+<tr><td><code>mean1 + pp1 / 2 * sin(2 * pi * freq1 * t + 1.047)</code></td><td>V</td><td>A sine like the one on CH1, shifted 60° ahead: level, size and frequency come from the readings, the phase is yours</td></tr>
+<tr><td><code>v1 / pp1</code></td><td></td><td>CH1 scaled to a peak-to-peak of 1, whatever its size</td></tr>
+</table></div>
+<p><b>Live readings.</b> Anything the <a href="#c-m">Measure</a> list can show can be used in a formula, named by the reading and the channel: <code>freq1</code>, <code>period2</code>, <code>pp1</code>, <code>mean1</code>, <code>rms1</code>, <code>acrms1</code>, <code>max1</code>, <code>min1</code>, <code>top1</code>, <code>base1</code>, <code>amp1</code>, <code>pwidth1</code>, <code>nwidth1</code>, <code>duty1</code> (a fraction, 0–1), <code>rise1</code>, <code>fall1</code>, <code>area1</code>. Use 1–4 for CH1–CH4, or <code>_m1</code>–<code>_m4</code> for the math channels (<code>freq_m1</code>, only in a later channel). A reading is one number for the whole screen, refreshed with every acquisition. If it cannot be measured (a frequency needs two edges of the same kind on the screen) the trace simply disappears. Readings cannot be used in the Constants box. For a sine's amplitude use <code>pp1 / 2</code>. The trace is phased from the trigger point (<code>t</code> = 0). Details: <a href="reference.html#math-live">reference §5.8</a>; why it works: <a href="fundamentals.html#math-live">fundamentals</a>.</p>
+<p>Give results in base units (A, W, V…) and the scope adds the prefix (µA, mW). If you type a prefixed unit such as <code>mA</code>, put the factor in the formula (<code>… * 1000</code>). <b>Fit scale</b> sets a sensible scale and position. Derivatives look rougher than the voltages they come from, because they magnify noise; Hi-Res, a larger <b>d/dt window</b> or BW limit help (<a href="reference.html#math-calc">reference §5.4</a>).</p>
+<figure>
+<img src="img/math-split.jpg" alt="Math channels showing resistor current and C dV/dt" width="1400" height="860">
+<figcaption>Figure 6 — Demo, split layout: M1 (resistor current, purple) and M2 (C · dV/dt, orange) agree. M2 is slightly rougher and its peak slightly lower, because it is a derivative with a ±3-sample window. M1's mean is almost exactly 0: the capacitor's charge balance.</figcaption>
+</figure>
+
+<h3 id="c-d">6.9 Display and FFT</h3>
+<p class="see" style="font-size:14px;color:var(--dim)">Why: <a href="fundamentals.html#display">drawing the picture</a> and <a href="fundamentals.html#fft">the spectrum</a> (fundamentals).</p>
+<div class="scroll"><table>
+<tr><th>Control</th><th>What it does</th></tr>
+<tr><td><b>Layout</b></td><td><b>Single</b> (one grid for all traces), <b>Split</b> (two grids: channels above, math traces below; looks like Single while no math trace is on), <b>Stack</b> (one grid per trace). With Labels on, every grid shows its own volt scale: the selected trace's if it is in that grid, otherwise the grid's first trace. X-Y is under Horizontal → Mode.</td></tr>
+<tr><td><b>Draw</b>, width</td><td><b>Lines</b> joins the samples; <b>Dots</b> shows only real samples.</td></tr>
+<tr><td><b>Persistence</b></td><td>Older traces fade slowly (Short, Long) or stay (∞): reveals jitter and rare glitches.</td></tr>
+<tr><td><b>Grid</b>, <b>Labels</b></td><td>Full grid, axes or none; axis labels.</td></tr>
+<tr><td><b>Body</b> / <b>Screen</b></td><td>Colours of the instrument and of the display, chosen separately (<a href="#themes">6.13</a>).</td></tr>
+<tr><td><b>FFT spectrum</b></td><td>Which frequencies the on-screen signal contains, in dBV (0 dBV = 1 V RMS). Top and dB/div set the scale; Span zooms in on low frequencies. More points on screen give a finer spectrum.</td></tr>
+</table></div>
+
+<h3 id="c-g">6.10 Signal generator</h3>
+<p class="see" style="font-size:14px;color:var(--dim)">Why: <a href="fundamentals.html#gen">the built-in generator</a> (fundamentals).</p>
+<p>Pin, <b>Off / High / Low / Square / Sine</b>, frequency (0.01 Hz – 1 MHz; whole hertz from 1 Hz; Sine: 130.6 Hz – 200 kHz on GPIO25/26 only, in whole steps of ≈ 130.6 Hz: the field jumps to the nearest step and ↑ ↓ move one step; Square and Sine remember their own frequency) and duty (%), or for Sine the amplitude. The panel shows what the pin is doing and the frequency the ESP32 reports it has set. It starts <b>Off</b> on every connection. Always use a series resistor.</p>
+
+<h3 id="c-data">6.11 Data and files</h3>
+<div class="scroll"><table>
+<tr><th>Control</th><th>What it does</th></tr>
+<tr><td><b>CSV (screen)</b></td><td>The displayed time window, all visible channels and math, in volts and seconds.</td></tr>
+<tr><td><b>CSV (history)</b></td><td>Everything recorded in text or roll mode (up to about a million samples).</td></tr>
+<tr><td><b>Screenshot</b></td><td>A PNG of the screen with the settings written on it.</td></tr>
+<tr><td><b>Load log…</b></td><td>Opens a text/CSV file (serial logs, or this scope's CSV exports).</td></tr>
+<tr><td><b>Text time / values</b></td><td>Units for text streams when the sketch doesn't say (default ms and mV).</td></tr>
+<tr><td><b>Reset all settings</b></td><td>Every control back to default. It keeps the connection (Source, Baud), the colours and panel width, and the ADC calibration, and the signal generator is off afterwards. Otherwise settings are remembered by the browser.</td></tr>
+<tr><td><b>ADC calibration</b></td><td>Corrects the gain and offset error of <em>this board's</em> ADC from two points measured with a multimeter (verification guide C3): enter the scope reading and the meter reading at a low (≈ 0.3 V) and a high (≈ 2.4 V) voltage, then Apply. Stored in the browser apart from the settings, so Reset all settings keeps it. Applies to the ESP32-DSO firmware's readings and trigger level. Clear returns to raw readings. Redo it if you change the board. The heading shows whether a calibration is active, with its gain and offset; the four fields keep the points it was made from (also after a reload), the date is shown next to the buttons, and a small <b>CAL</b> tag appears in the status bar while one is active.</td></tr>
+<tr><td><b>Log</b>, <b>Copy</b></td><td>The log (Data tab) shows what the scope sent (▶) and what came back (◀). The log grows to fill the free space below it in the side panel and scrolls inside that space; it resizes with the window. Copy log puts the last 300 lines on the clipboard, one per line: paste it into a bug report.</td></tr>
+</table></div>
+
+<h3 id="c-keys">6.12 Mouse and keyboard</h3>
+<div class="scroll"><table>
+<tr><th>Action</th><th>Mouse</th><th>Keyboard</th></tr>
+<tr><td>Run / Stop</td><td>RUN button</td><td><kbd>Space</kbd></td></tr>
+<tr><td>Single · Autoset · Force</td><td>buttons</td><td><kbd>S</kbd> · <kbd>A</kbd> · <kbd>F</kbd></td></tr>
+<tr><td>Move in time</td><td>drag the screen</td><td><kbd>←</kbd> <kbd>→</kbd> (Shift = 1 div)</td></tr>
+<tr><td>Time/div</td><td>wheel over the screen</td><td><kbd>[</kbd> <kbd>]</kbd></td></tr>
+<tr><td>Volts/div of selected</td><td>Shift + wheel</td><td><kbd>−</kbd> <kbd>=</kbd></td></tr>
+<tr><td>Move selected trace</td><td>drag its marker</td><td><kbd>↑</kbd> <kbd>↓</kbd></td></tr>
+<tr><td>Select channel</td><td>click a chip or marker</td><td><kbd>1</kbd>–<kbd>4</kbd></td></tr>
+<tr><td>Cursors</td><td>drag the lines</td><td><kbd>C</kbd> cycles modes</td></tr>
+<tr><td>Trigger to centre</td><td>double-click the screen</td><td>—</td></tr>
+</table></div>
+
+<h3 id="themes">6.13 Colours</h3>
+<p>Display has two colour choices, like picking an instrument and its display separately. They change only the look: every control stays where it is and works the same.</p>
+<ul>
+<li><b>Body</b> colours the instrument: top bar, settings panel, buttons. Neutral · red or Neutral · blue: untinted dark grey with white controls, where only the name and the Connect button are coloured.</li>
+<li><b>Screen</b> colours the display: background, grid, labels and the channel colours. <i>Standard</i>: Dark or Light (white, good for printing), each with a green, blue or amber accent, and Neutral · red (yellow / green / blue / red channels) / Neutral · blue (yellow / cyan / magenta / green) on untinted black. <i>Bench-inspired</i>: Midnight (navy), Graphite, Green phosphor CRT, Amber CRT, Monochrome LCD (grey-green with dark traces).</li>
+</ul>
+<p>The default is Neutral · red on both. The buttons are raised: each has a darker strip along its bottom edge and no outline, and the selected option in a group is white. A grey button lights up white while you hold it down; SINGLE lights up in its armed colour (orange).</p>
+<p>Either body goes with any screen; choosing the same name on both gives a matching set. The channel colours belong to the screen, and the CH1–CH4 labels in the panel use the same colours, so a channel looks the same everywhere. RUN (green) and STOP (red) keep their colours in every combination. Screenshots use the screen colours.</p>
+
+<!-- ============================================================ 7 -->
+<h2 id="experiments">7. Experiments to try</h2>
+<p>The test RC circuit from the <a href="verify.html#e">verification guide</a> (generator → 10k/10k divider → 10 kΩ → 100 nF) keeps every voltage in the accurate range and works for most of these.</p>
+<div class="cols">
+<div class="card"><h4>i = C · dV/dt</h4>Compare M1 = (v2 − v1)/R with M2 = C·dv1. Change the d/dt window and the Acquire mode and watch M2's noise change.</div>
+<div class="card"><h4>Time constant</h4>Measure τ three ways: cursors at 63 %, Rise ÷ 2.2, and by overlaying <code>V*(1-exp(-t/tau))</code> as a math channel and adjusting <code>tau</code> until it fits.</div>
+<div class="card"><h4>Integration</h4>Square wave on CH1, M1 = <code>iv1</code> with AC coupling. The integral of a square wave is a triangle; the slope of each side equals the voltage.</div>
+<div class="card"><h4>PWM average</h4>Generator at 1 kHz into 10 kΩ + 10 µF. Change the duty cycle: Mean follows duty × 3.3 V.</div>
+<div class="card"><h4>555 timer</h4>Build an NE555 astable and compare the measured frequency and duty with f = 1.44 / ((R1 + 2R2) · C).</div>
+<div class="card"><h4>Aliasing</h4>Generator at 1 kHz, then slow the time base step by step and watch the frequency reading go wrong once the sample rate drops below 2 kSa/s.</div>
+</div>
+
+<!-- ============================================================ 8 -->
+<h2 id="trouble">8. Troubleshooting</h2>
+<div class="scroll"><table>
+<tr><th>Symptom</th><th>Cause and fix</th></tr>
+<tr><td>"This browser has no Web Serial"</td><td>Use Chrome or Edge on a desktop computer (Firefox for desktop has it from version 151, but this app has not been tested there). Phone browsers and Safari can only use Demo and Log file.</td></tr>
+<tr><td>Port list is empty (Windows)</td><td>Install the USB-serial driver: Silicon Labs CP210x VCP or WCH CH340/CH9102, depending on the chip next to the USB socket. Try another cable: many are charge-only.</td></tr>
+<tr><td>Port list is empty (Linux)</td><td>Run <code>lsusb</code>. A CH340 (1a86:7523) that never appears as <code>/dev/ttyUSB0</code> is usually taken by <b>brltty</b>: <code>sudo apt remove brltty</code>, then replug. With the Chromium <i>snap</i>, run <code>sudo snap connect chromium:raw-usb</code> or use Google Chrome.</td></tr>
+<tr><td>"Could not open the port"</td><td>Another program has it: close the PlatformIO/Arduino serial monitor. On Linux also run <code>sudo usermod -aG dialout $USER</code> and log out and in once.</td></tr>
+<tr><td>Connected, but no data</td><td>Baud mismatch: the scope's Baud must equal <code>Serial.begin()</code> (firmware: 921600). Press <b>Reset board</b> to restart the sketch.</td></tr>
+<tr><td>Garbage lines in the log at connect</td><td>The ESP32's boot messages, sent at 115 200 baud. Harmless and ignored.</td></tr>
+<tr><td><code>serial: Break received</code> in the log at connect</td><td>Opening the port resets the ESP32, and the browser most likely reports the line glitch of that reset as a "break". Harmless: the start-up report follows a moment later. <code>serial: The device has been lost.</code> is what the browser reports when the cable is unplugged.</td></tr>
+<tr><td>ADC choice greyed out, or the top bar says <i>analogRead</i></td><td>The firmware is older than 1.4.0, was built with Arduino core 2.x (use the default <code>esp32dev</code> environment), or the DMA start-up test failed on this board: the log line <code>dma probe:</code> says which rates failed and why. Please report that line.</td></tr>
+<tr><td>"The board restarted" (often when switching the generator on)</td><td>The ESP32 rebooted. The message and the log give the reason. <i>brownout</i>: the supply dipped: the generator pin may be driving a short or a large capacitance (check the series resistor), or the USB cable/port is weak. <i>panic</i> or a watchdog (<i>int_wdt</i>, <i>task_wdt</i>, <i>watchdog</i>): a firmware fault: copy the log into a bug report.</td></tr>
+<tr><td>Red <b>CLIP</b> on a channel; trace flat at about 3.1 V</td><td>The pin is above the ADC's range: the real voltage is higher than shown. Use a divider (5.3). Check the real voltage with a multimeter.</td></tr>
+<tr><td><i>floor</i> on a channel; reading about 0.1 V instead of 0</td><td>Normal: the ESP32 cannot measure below about 0.1 V. For small signals near 0 V, use the biased input (5.4).</td></tr>
+<tr><td>Max and Min jump around</td><td>Expected: they are single noisy samples. Use Top/Base, or Statistics μ, or Hi-Res (<a href="reference.html#meas-maxmin">reference §4.3</a>).</td></tr>
+<tr><td>Picture won't stand still</td><td>Trigger level outside the signal (◀T marker above or below the trace), wrong source channel, or a noisy edge: use 50%, Noise reject, or Normal mode.</td></tr>
+<tr><td>Updates are slow at 10–50 ms/div</td><td>Normal: each picture needs a whole screen of recording first (200 ms at 20 ms/div), plus the Auto wait when there is no trigger. Use roll mode for slow signals (Horizontal → Mode → Roll, or Auto roll), and set the trigger level inside the signal so Auto doesn't have to time out.</td></tr>
+<tr><td>Few points on screen (e.g. 108 at 1 ms/div)</td><td>The ADC's speed limit, shared between channels: switch off channels you don't need (two channels halve the rate), or build the <code>esp32dev-core2</code> environment, whose analogRead() may be faster.</td></tr>
+<tr><td>Toast: "Baud is set to …, but the firmware uses …"</td><td>Set the browser's Baud to the firmware's (<code>DSO_BAUD</code> in <code>platformio.ini</code>) and reconnect.</td></tr>
+<tr><td>"damaged frames dropped" in the status bar</td><td>Corrupted bytes on the USB link. They are discarded, never shown. If it keeps counting, try another cable or USB port, and avoid hubs.</td></tr>
+<tr><td>Firmware does not compile</td><td>Note the Arduino core version printed at the start of the build and the first error line. Core 2.x and 3.x are both supported; PlatformIO → Clean helps after switching platforms.</td></tr>
+<tr><td>Upload fails: "Wrong boot mode" / "Failed to connect"</td><td>Hold BOOT during "Connecting…". Close anything using the port.</td></tr>
+</table></div>
+<p class="lead" style="margin-top:40px;font-size:14px">ESP32 Scope v1.11.0 · firmware ESP32-DSO 1.5.1 · ScopeProbe 1.0</p>
+</main>
+</div>
+</body>
+</html>

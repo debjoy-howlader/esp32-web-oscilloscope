@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ESP32 Scope — Verification guide</title>
+<link rel="stylesheet" href="css/doc.css">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#141414">
+<script>if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js');</script>
+<script src="js/docnav.js" defer></script>
+</head>
+<body>
+<header class="docnav"><div class="in"><a href="index.html" class="home"><b><span>ESP32</span> Scope</b></a>
+  <button type="button" class="toctoggle" aria-expanded="false">Contents</button><button type="button" class="navtoggle" aria-expanded="false" aria-controls="navlinks" aria-label="Menu"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg></button>
+  <div class="links" id="navlinks"><a href="scope.html">Open the scope</a><a href="manual.html">User guide</a><a href="fundamentals.html">Fundamentals</a><a href="reference.html">Technical reference</a><a href="verify.html" class="cur">Verification guide</a><a href="tests.html">Self-test</a></div>
+</div></header>
+<div class="wrap">
+<nav aria-label="Contents">
+  <b>Verification guide</b>
+  <a href="#kit">What you need</a>
+  <a href="#rules">Rules for testing</a>
+  <a href="#a">A. Software (no hardware)</a>
+  <a href="#b">B. Firmware and link</a>
+  <a href="#c">C. Voltage (DC)</a>
+  <a href="#d">D. Time and frequency</a>
+  <a href="#e">E. Trigger</a>
+  <a href="#f">F. Acquire modes</a>
+  <a href="#g">G. Measurements and math</a>
+  <a href="#h">H. Probe library and text</a>
+  <a href="#i">I. Robustness</a>
+  <a href="#fail">When a test fails</a>
+  <a href="#sheet">Record sheet</a>
+</nav>
+
+<main>
+<h1>Verification guide</h1>
+<p class="lead">Experiments that check every important claim this scope makes, on your own board, with a multimeter and a handful of parts. Each test gives the setup, the steps and the expected result. Work through the stages in order: each relies on the ones before it.</p>
+<div class="note"><p><b>Why, and where the explanations are.</b> A measuring tool is only useful if you know how far to trust it, and this scope has never been calibrated against anything. These tests compare it with things you can trust: your multimeter (voltage), the <a href="tests.html">self-test</a> (the maths), physics and component values (circuits) and a stopwatch (time). This page only says what to do and what to expect. Each test links to the chapter of <a href="fundamentals.html">Oscilloscope fundamentals</a> that explains the idea, and to the <a href="reference.html">technical reference</a> for exact figures.</p></div>
+<div class="warn"><p><b>Status of this version.</b> Every test in this guide has been run on one test board (an ESP32-D0WD devkit, Arduino core 3.3.12), most recently all of them with version 1.10.2/1.10.3 except C4 (no cell to hand) and C3/C3d (run with earlier versions; the ADC path has not changed since); the numbers quoted as "Test board" come from it. Your board can differ, especially in voltage accuracy: treat every number as "what one board did" until you have confirmed it on yours.</p></div>
+
+<h2 id="kit">What you need</h2>
+<div class="scroll"><table>
+<tr><th>Item</th><th>Used for</th></tr>
+<tr><td>ESP32 DevKit (classic ESP32-WROOM-32) and a <b>data</b> USB cable</td><td>Everything</td></tr>
+<tr><td>Digital multimeter (DC volts; capacitance mode is useful but optional)</td><td>The voltage reference</td></tr>
+<tr><td>Breadboard and jumper wires</td><td>All circuits</td></tr>
+<tr><td>Resistors: 1 kΩ ×4, 10 kΩ ×4, 100 kΩ ×2 (1 % metal film if you have them)</td><td>Dividers, series protection, RC circuits</td></tr>
+<tr><td>10 kΩ potentiometer</td><td>Adjustable test voltage</td></tr>
+<tr><td>Capacitors: 100 nF ceramic ×2, 10 µF and 100 µF electrolytic</td><td>RC circuits, filtering</td></tr>
+<tr><td>One AA or AAA cell (1.5 V)</td><td>A voltage source independent of the ESP32</td></tr>
+<tr><td>LED (any colour) and a phone stopwatch</td><td>Timing check (D4)</td></tr>
+<tr><td>Printed or copied <a href="#sheet">record sheet</a></td><td>Writing down results</td></tr>
+</table></div>
+
+<h2 id="rules">Rules for testing</h2>
+<div class="danger"><p><b>Every test voltage in this guide comes from the ESP32's own 3V3 pin, its generator pin, or a single 1.5 V cell.</b> None of these can exceed the ADC pins' limits (−0.3 to 3.6 V). Do not "improve" a test by using another power supply, the board's <b>5V</b> / <b>VIN</b> pin, or a USB charger. Put a piece of tape over the 5V/VIN pin so you can't touch it by accident.</p></div>
+<ol>
+<li><b>Always a 1 kΩ resistor in series with the ADC pin</b> (between your test point and GPIO 34/35/32/33).</li>
+<li><b>Wire with the USB cable unplugged.</b> Check the wiring, then plug in.</li>
+<li><b>Generator output always through a resistor</b> (1 kΩ or more). The scope starts with the generator <b>off</b>; switch it on only when the circuit is wired.</li>
+<li><b>Measure with the multimeter at the same moment</b> (or straight after) as the scope, at the same point, with the meter's black lead on the ESP32's GND.</li>
+<li><b>Write everything down</b>, including the readings that look wrong.</li>
+</ol>
+<div class="note"><p><b>Pass criteria.</b> Each test states what counts as a pass. Where Espressif publishes a figure, the criterion is based on it; otherwise it is the author's expectation and is marked as such. If your board misses a criterion slightly, note it: that is exactly what you need to know before you rely on it.</p></div>
+<p><b>The standard setup</b> (most tests start from it): Source = USB serial, Baud = 921600, connected; Data tab → <b>Reset all settings</b>; CH1 (GPIO 34) on, the other channels off; Acquire mode <b>Hi-Res</b> (the default after a reset); Measure tab → <b>Statistics</b> ticked; Readout = 4 /s. Reset all settings keeps your connection, colours and calibration, and always leaves the generator off.</p>
+
+<h3>Where the controls are</h3>
+<p>The tests name controls by their tab and label, for example "Trig/Acq tab → Trigger → Mode". This is where they are:</p>
+<div class="scroll"><table>
+<tr><th>You are asked to…</th><th>Where and how</th></tr>
+<tr><td>Turn a channel on or off</td><td>Scope tab → Channels &amp; math → press the channel's button (CH1…CH4, M1…M4) → tick or untick <b>on</b>. The same place sets its input pin, Volts/div and position.</td></tr>
+<tr><td>Set Time/div or the horizontal Position</td><td>Scope tab → Horizontal. The <b>−</b> / <b>+</b> buttons step the value and repeat while held down; <b>0</b> puts Position back to the centre. You can also drag the orange triangle at the top of the screen.</td></tr>
+<tr><td>Set the trigger</td><td>Trig/Acq tab → Trigger: Mode (Auto / Normal), Source (CH1…CH4), edge (↑ Rise, ↓ Fall, ↕ Both), Level. Each Level click moves it by one tenth of the source channel's Volts/div; you can also drag the <b>◀T</b> marker at the right edge of the screen. <b>50%</b> puts it in the middle of the signal.</td></tr>
+<tr><td>Set the acquire mode, Memory or ADC engine</td><td>Trig/Acq tab → Acquire. The grey line underneath shows what the board is doing (channels, sample rate, points, ADC rate).</td></tr>
+<tr><td>Add a measurement</td><td>Measure tab: choose the source in the first box (for example CH1), the type in the second (for example Frequency), press <b>Add</b>. Results appear in boxes under the screen. With <b>Statistics</b> ticked, each box also shows μ (average), σ (spread), min, max and <i>n</i> (number of captures measured); <b>Reset</b> starts them again.</td></tr>
+<tr><td>Use cursors</td><td>Measure tab → Cursors: <b>Time</b> gives two vertical lines A and B, <b>Level</b> two horizontal lines on the trace chosen in "Level on", <b>Both</b> gives all four. Drag a line to move it. The readout (under Cursors and in a box on the screen) shows the times of A and B, their difference ΔT, and every trace's value at A and at B.</td></tr>
+<tr><td>Start, stop, single capture</td><td>The four large keys at the top right: <b>RUN</b> (toggles RUN / STOP), <b>SINGLE</b>, <b>AUTO</b> (automatic setup), <b>FORCE</b> (capture now, without a trigger).</td></tr>
+<tr><td>Read the status</td><td>The bar above the screen: first chip = run state (RUN / STOP / SINGLE), second chip = trigger state (<i>Trig'd</i>, <i>Wait</i>, <i>Auto</i> = untriggered, <i>Roll</i>), then time base, delay (Position), sample rate (Sa), points and trigger settings. Frames per second are at the right end.</td></tr>
+<tr><td>Signal generator</td><td>Gen tab: Pin, mode (Off, High, Low, Square, Sine), Frequency, Duty (Sine: Amplitude). High and Low are steady levels, like a bench generator's DC output.</td></tr>
+<tr><td>Change how traces are drawn</td><td>Display tab: Layout (Single / Split / Stack), Draw (Lines / Dots), Persistence, Grid, Labels.</td></tr>
+</table></div>
+
+<!-- ============================================================ A -->
+<p class="stage">Stage A</p>
+<h2 id="a">A. Software, without hardware</h2>
+
+<div class="test" id="a1">
+<h3>A1 · Self-test</h3>
+<div class="meta"><b>Checks</b><span>Protocol decoder, every measurement formula, derivative, integral, trigger, ETS, FFT, all maths functions</span><b>Needs</b><span>The browser only</span></div>
+<ol><li>Open <a href="tests.html">tests.html</a> (also linked at the top of every document).</li></ol>
+<div class="pass"><p><b>Pass:</b> "All N tests passed" (43 in version 1.11.0). Any FAIL means the calculations cannot be trusted in this browser: note the browser and version and report it.</p></div>
+</div>
+
+<div class="test" id="a2">
+<h3>A2 · Demo known values</h3>
+<div class="meta"><b>Checks</b><span>Measurements and maths on a simulated circuit with known values: 10 kΩ, 100 nF (τ = 1 ms), 200 Hz square wave, 50 % duty</span><b>Needs</b><span>The browser only</span></div>
+<ol>
+<li>Source = <b>Demo</b>. Data → Reset all settings. Press <b>AUTO</b>, then set Time/div = 1 ms.</li>
+<li>Measure: the list already has CH2 <b>Frequency</b> after the reset; add CH2 <b>Duty cycle</b> and CH2 <b>Amplitude</b>.</li>
+<li>Channels &amp; math: switch on <b>M1</b> (<code>(v2 - v1) / R</code>) and <b>M2</b> (<code>C * dv1</code>); Display → Layout → <b>Split</b>.</li>
+<li>Measure: add M1 <b>Mean</b>.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> Frequency 200 Hz (±0.5 %). Duty 50 % (±1 %). CH2 Amplitude ≈ 3.0 V (the demo imitates the ADC's top-end clipping). M1 and M2 lie on top of each other. M1 Mean within a few µA of 0 A (a capacitor's average current is zero in steady state).</p></div>
+<p class="see">Background: <a href="fundamentals.html#math">fundamentals, maths channels</a>.</p>
+</div>
+
+<!-- ============================================================ B -->
+<p class="stage">Stage B</p>
+<h2 id="b">B. Firmware and link</h2>
+
+<div class="test" id="b1">
+<h3>B1 · Compile and upload</h3>
+<div class="meta"><b>Checks</b><span>The firmware builds with the real ESP32 toolchain and runs</span><b>Needs</b><span>VS Code + PlatformIO (or Arduino IDE), ESP32, USB cable. Nothing connected to the pins.</span></div>
+<ol>
+<li>Open <code>firmware/esp32-dso</code> in PlatformIO and press <b>Build</b> (✓ in the status bar). Note the Arduino core version printed near the start, and copy any line containing <code>warning:</code> or <code>error:</code>.</li>
+<li>Press <b>Upload</b>. If it stops at <code>Connecting…</code>, hold the board's <b>BOOT</b> button until writing starts.</li>
+<li>Close any serial monitor. Open <code>scope.html</code>, Source = USB serial, Baud = 921600, <b>Connect</b>.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> the build has no errors; upload succeeds; the top bar shows <code>ESP32-DSO 1.5.1 · core … · … max (1 ch, DMA)</code> (with core 2.x it says <code>analogRead</code>); the Gen tab shows <b>Off</b>.</p></div>
+<p>Record: core version, any warnings, the max rate figure.</p>
+</div>
+
+<div class="test" id="b2">
+<h3>B2 · Start-up report</h3>
+<div class="meta"><b>Checks</b><span>The ESP32's self-measurement and its calibration</span></div>
+<ol><li>Read the log in the Data tab (<b>Copy</b> copies it): <code>◀ ESP32-DSO 1.5.1, core …, analogRead NN µs, cal …, DMA … max</code></li></ol>
+<div class="pass"><p><b>Pass:</b> <code>analogRead</code> is reported (plausible: 8–50 µs; test board 41.2 µs with core 3.3.12) and <code>cal</code> is <code>two-point</code>, <code>efuse-vref</code> or <code>efuse</code>. If it says <code>default</code>, the chip has no factory calibration: expect voltage errors of 100 mV or more in stage C.</p></div>
+<p class="see">Background: <a href="fundamentals.html#adc-accuracy">fundamentals, accuracy and calibration</a>.</p>
+</div>
+
+<div class="test" id="b3">
+<h3>B3 · Link stability</h3>
+<div class="meta"><b>Checks</b><span>Frames arrive intact over a long run</span><b>Wiring</b><span>GPIO 34 —1 kΩ— GND</span></div>
+<ol>
+<li>Time/div 1 ms. Leave it running for 10 minutes.</li>
+<li>Watch the right end of the status bar (frames per second) and the log.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> frames/s stays roughly constant; no "damaged frames dropped" counter appears; no <code>serial:</code> errors in the log. A few damaged frames over many minutes are harmless (they are dropped); a steady stream points to a bad cable or a USB hub.</p></div>
+</div>
+
+<div class="test" id="b4">
+<h3>B4 · DMA engine start-up probe</h3>
+<div class="meta"><b>Checks</b><span>Which sample rates this chip's ADC really delivers in DMA mode</span><b>Needs</b><span>Firmware built with core 3.x (the default environment). Nothing connected.</span></div>
+<ol>
+<li>In the log, find the line starting <code>◀ dma probe:</code>. Copy it.</li>
+<li>Press <b>Reset board</b> twice more and copy the line each time.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> every rate up to at least 250000 says <code>ok</code>, the line ends with <code>max … Sa/s</code>, and the three runs agree (test board: <code>max 250000</code>; faster rates failed on repeated results). Whatever your maximum, the scope uses only rates that passed. Please send the three lines with your report.</p></div>
+<p class="see">Details: <a href="reference.html#acq-dma">reference §3.6</a>.</p>
+</div>
+
+<!-- ============================================================ C -->
+<p class="stage">Stage C</p>
+<h2 id="c">C. Voltage accuracy (DC)</h2>
+<p>Every test in this stage uses the standard setup at Time/div = 10 ms and reads <b>Mean</b> with Statistics: wait until n ≥ 50, then record μ and σ. The multimeter is the reference. Set a voltage, leave it alone, read, then move to the next one. Background for the whole stage: <a href="fundamentals.html#adc">fundamentals, the ADC</a>.</p>
+
+<div class="test" id="c1">
+<h3>C1 · Bottom of the range (0 V)</h3>
+<div class="meta"><b>Wiring</b><span>GPIO 34 —1 kΩ— GND</span></div>
+<div class="pass"><p><b>Expected:</b> μ about 0.05–0.15 V, not 0 V (test board: 142 mV, σ 0), and the CH1 chip shows <b>floor</b>. <b>Pass:</b> μ below 0.2 V and the floor marker shows. Record μ: this is your board's "zero" reading.</p></div>
+</div>
+
+<div class="test" id="c2">
+<h3>C2 · Top of the range (3.3 V)</h3>
+<div class="meta"><b>Wiring</b><span>GPIO 34 —1 kΩ— 3V3 pin. Multimeter on the 3V3 pin.</span></div>
+<div class="pass"><p><b>Expected:</b> meter about 3.3 V, scope about 3.1–3.2 V with a red <b>CLIP</b> marker (test board: 3.155 V). <b>Pass:</b> CLIP appears. Record both values.</p></div>
+</div>
+
+<div class="test" id="c3">
+<h3>C3 · Accuracy across the range</h3>
+<div class="meta"><b>Checks</b><span>The main voltage accuracy claim (0.15–2.45 V)</span><b>Wiring</b><span>Potentiometer: ends to 3V3 and GND, wiper —1 kΩ— GPIO 34. 100 nF from GPIO 34 to GND. Multimeter from the wiper to GND.</span></div>
+<figure>
+<svg viewBox="0 0 620 200" class="sch" role="img" aria-label="Potentiometer test source">
+  <text x="20" y="34" class="m">3V3</text><line x1="60" y1="30" x2="110" y2="30"/>
+  <rect x="102" y="30" width="16" height="120"/><line x1="110" y1="150" x2="110" y2="180"/><text x="96" y="196" class="m">GND</text>
+  <path d="M140 90 L122 90" /><path d="M128 84 L120 90 L128 96"/><text x="40" y="95">10 kΩ pot</text>
+  <line x1="140" y1="90" x2="220" y2="90"/><circle cx="180" cy="90" r="4" class="dot"/>
+  <line x1="180" y1="90" x2="180" y2="130" class="acc"/><text x="150" y="150" class="acc">meter +</text>
+  <rect x="220" y="82" width="60" height="16"/><text x="232" y="74" class="m">1 kΩ</text>
+  <line x1="280" y1="90" x2="430" y2="90"/><circle cx="360" cy="90" r="4" class="dot"/><text x="438" y="96" class="m">GPIO34 (CH1)</text>
+  <line x1="360" y1="90" x2="360" y2="120"/><line x1="342" y1="120" x2="378" y2="120"/><line x1="342" y1="130" x2="378" y2="130"/><line x1="360" y1="130" x2="360" y2="170"/>
+  <text x="386" y="132" class="m">100 nF</text><text x="342" y="190" class="m">GND</text>
+</svg>
+<figcaption>Figure V1 — The safe adjustable source: the wiper can only ever be between 0 V and 3.3 V.</figcaption>
+</figure>
+<ol>
+<li>Turn the pot to each target on the record sheet (about 0.30, 0.60, 1.00, 1.50, 2.00, 2.40 V; the meter reading is what counts). Let go of the pot, press Statistics <b>Reset</b>, wait for n ≥ 50.</li>
+<li>At each point record the meter reading, μ and σ. Error = μ − meter.</li>
+<li>Repeat the whole table on CH2 / GPIO 35 (move the wire; CH2 on, CH1 off).</li>
+</ol>
+<div class="pass"><p><b>Pass</b> (author's expectation): |error| ≤ 50 mV at every point between 0.15 and 2.45 V, and the two channels agree within 20 mV. σ typically 1–5 mV with Hi-Res. Test board: +17 mV at 0.31 V rising to +39 mV at 2.39 V (1.04 % gain error and 14 mV offset), which C3b corrects.</p></div>
+<h4 id="c3b">C3b · Correct it with the two-point calibration</h4>
+<ol>
+<li>Data → <b>ADC calibration</b>: enter the lowest point (scope μ and meter, in mV, e.g. 330 and 312.7) and the highest (e.g. 2430 and 2391). Press <b>Apply</b>.</li>
+<li>Check that it is active: the heading reads <code>on · gain … · offset … mV</code>, a <b>CAL</b> tag is in the status bar, and after reloading the page the four fields still show your points.</li>
+<li>Repeat the whole C3 table with the calibration active.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> every |error| ≤ 10 mV after calibration (test board: within 3 mV on the pot points; within 4 mV in G4). The calibration is stored in this browser; redo it for another board or computer.</p></div>
+</div>
+
+<div class="test" id="c3d">
+<h3>C3d · DMA and analogRead agree</h3>
+<div class="meta"><b>Checks</b><span>That both acquisition engines read the same voltage</span><b>Wiring</b><span>As C3, one point near 1.5 V (plus 0.3 V and 2.4 V if you can)</span></div>
+<ol>
+<li>Standard setup. Acquire → ADC = <b>DMA</b>. Record CH1 Mean μ after Reset.</li>
+<li>Switch ADC to <b>analogRead</b>, Reset statistics, record μ again. Repeat for the other points.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> the engines agree within 10 mV at every point. If not, redo C3b with ADC = DMA (the engine you will normally use) and report the differences.</p></div>
+</div>
+
+<div class="test" id="c4">
+<h3>C4 · Independent source: a 1.5 V cell</h3>
+<div class="meta"><b>Wiring</b><span>Cell + —1 kΩ— GPIO 34; cell − to GND. Meter across the cell.</span></div>
+<div class="pass"><p><b>Pass:</b> agrees with the meter as in C3. This source is independent of the ESP32's own supply.</p></div>
+</div>
+
+<div class="test" id="c5">
+<h3>C5 · Noise, and why Max/Min jump</h3>
+<div class="meta"><b>Wiring</b><span>Two 10 kΩ from 3V3 and from GND to a node; node —1 kΩ— GPIO 34; 100 nF from GPIO 34 to GND (≈ 1.65 V).</span></div>
+<ol>
+<li>Acquire = <b>Normal</b>, Time/div = 1 ms. Measure: CH1 <b>AC RMS</b>, <b>Pk-Pk</b>, <b>Max</b>, <b>Top</b>. Record μ and σ of each after n ≥ 50.</li>
+<li>Acquire = <b>Hi-Res</b>, Time/div = 10 ms. Record again.</li>
+<li>Set Readout to <b>live</b> and watch Max, then Top.</li>
+</ol>
+<div class="pass"><p><b>Expected:</b> AC RMS a few mV in Normal (test board ≈ 3 mV), lower in Hi-Res. In live readout Max jumps by several mV while Top moves much less. <b>Pass:</b> Hi-Res AC RMS is lower than Normal. Second run on a different breadboard (v1.10.3, 2026-11-27): node 1.6592 V (meter 1.659 V); Normal 11–16 mV AC RMS with spikes up to about ±150 mV (Pk-Pk 240–300 mV), Hi-Res 1.7–1.9 mV; live Max jumped 2.7–4.7 mV while Top moved 1.2–1.5 mV. The spikes stayed with one or three channels, with DMA and with analogRead, with and without the multimeter, and after reseating the capacitor, while the first breadboard gave about 3 mV: most likely the wiring (long ground jumpers, a worn breadboard), not the scope itself. If your Normal noise is far above a few mV, shorten the ground wires and use one ground point near the ESP32. Record the numbers: they are your board's noise floor.</p></div>
+<p class="see">Background: <a href="fundamentals.html#adc-noise">noise and averaging</a>, <a href="fundamentals.html#meas-stats">why Max jumps</a>.</p>
+</div>
+
+<div class="test" id="c6">
+<h3>C6 · Channel mapping and crosstalk</h3>
+<div class="meta"><b>Wiring</b><span>GPIO 34 —1 kΩ— the 1.65 V node from C5; GPIO 35 —1 kΩ— GND; GPIO 32 —1 kΩ— the pot's wiper (pot between 3V3 and GND), set to about 2 V. CH1–CH3 on.</span></div>
+<ol>
+<li>Check that CH1 ≈ 1.65 V, CH2 ≈ floor, CH3 ≈ 2 V, and that the chips name the right GPIO.</li>
+<li>Turn the pot fully: only CH3 may change. Note any change of CH1 or CH2.</li>
+</ol>
+<div class="pass"><p><b>Pass</b> (author's expectation): each trace follows only its own pin; the others move by less than 10 mV.</p></div>
+</div>
+
+<div class="test" id="c7">
+<h3>C7 · Divider probe factor</h3>
+<div class="meta"><b>Wiring</b><span>3V3 —10 kΩ— node —10 kΩ— GND; node —1 kΩ— GPIO 34. Meter on the 3V3 pin.</span></div>
+<ol><li>CH1 <b>Probe</b> = ×2 (10k/10k). Read Mean. Compare with the meter's 3V3 reading.</li></ol>
+<div class="pass"><p><b>Pass:</b> agrees within the C3 error × 2 plus the resistor tolerance (1 % resistors: about ±2 %). For exact work, use a custom factor = meter reading ÷ scope reading with Probe ×1.</p></div>
+<p class="see">Background: <a href="fundamentals.html#input-probes">probes and dividers</a>; wiring: <a href="manual.html#w-divider">user guide §5.3</a>.</p>
+</div>
+
+<!-- ============================================================ D -->
+<p class="stage">Stage D</p>
+<h2 id="d">D. Time and frequency</h2>
+<p>D1–D3 use the ESP32's generator, which runs from the same crystal as the sampling: they check that the scope is consistent, not that its clock is right. D4 and the duty part of D1 are independent checks.</p>
+
+<div class="test" id="d1">
+<h3>D1 · Generator into input: frequency and duty</h3>
+<div class="meta"><b>Wiring</b><span>GPIO 25 —1 kΩ— GPIO 34.</span></div>
+<ol>
+<li>Standard setup, but Acquire = <b>Normal</b>. Gen tab: pin 25, <b>Square</b>, 1000 Hz, duty 50. Time/div = 500 µs.</li>
+<li>Measure CH1 <b>Frequency</b> and <b>Duty cycle</b>, with Statistics. Repeat with duty 25 and 75.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> Frequency 1000 Hz ± 0.5 % (test board: 1.000 kHz); Duty within ±2 % of the setting.</p></div>
+<h4 id="d1m">Independent duty check (meter only)</h4>
+<ol>
+<li>Gen mode <b>High</b>. Meter on GPIO 25: this is V<sub>high</sub> (for example 3.30 V).</li>
+<li>Gen back to <b>Square</b>, 1000 Hz. For duty 25, 50 and 75, read the meter on GPIO 25. If your meter jumps around, measure through 10 kΩ into 10 µF to GND instead.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> each reading = duty × V<sub>high</sub> ± 1 % (with 3.30 V: 0.825, 1.650, 2.475 V). Test board, through the 10 kΩ / 10 µF filter: V<sub>high</sub> 3.303 V; 0.826 / 1.652 / 2.478 V, all within 0.05 %.</p></div>
+<p class="see">Background: <a href="fundamentals.html#sig-square">duty cycle and mean</a>.</p>
+</div>
+
+<div class="test" id="d2">
+<h3>D2 · Frequency sweep and slow time bases</h3>
+<div class="meta"><b>Wiring</b><span>As D1.</span></div>
+<ol>
+<li>For 10 Hz, 100 Hz, 1 kHz and 5 kHz, set Time/div so about 5 periods fill the screen (50 ms, 5 ms, 500 µs, 100 µs). Record Frequency μ and the status bar's <b>Sa</b>.</li>
+<li>Endurance: 10 Hz, 50 ms/div, trigger <b>Normal</b>, Statistics on. Leave it 2 minutes; then the same with <b>Auto</b> and with Time/div 10 ms. Watch n and the log.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> all within ±0.5 % (test board: 9.9999 Hz at 23 kSa/s, 100.004 Hz at 27.8 kSa/s, 1000.000 Hz and 5000.00 Hz at 250 kSa/s). At 5 kHz the edges look slanted (few samples per period) but the frequency is still right. Endurance: at 50 ms/div n keeps counting for the whole 2 minutes (test board: 172 in 2 minutes, 1.4 per second, Normal and Auto alike). At 10 ms/div the screen holds only one period, so Frequency cannot be measured (it shows “waiting for data”, n stays 0): there, watch the frames/s figure and the picture keep updating (test board: 7 frames/s). In all three runs no <code>dma: no results …</code> line appears in the log.</p></div>
+<p class="see">Background: <a href="fundamentals.html#samp-enough">how many samples are enough</a>, <a href="fundamentals.html#mem-update">update rate</a>.</p>
+</div>
+
+<div class="test" id="d3">
+<h3>D3 · Sample-timing jitter</h3>
+<div class="meta"><b>Checks</b><span>Whether individual samples are taken late</span><b>Wiring</b><span>As D1, 1000 Hz, 50 %.</span></div>
+<ol>
+<li>Time/div = 100 µs, trigger rising at 1.65 V, Position so that the falling edge at 500 µs is on screen. Display → Persistence → <b>∞</b>, Draw → <b>Dots</b>. Let it run 30 s.</li>
+<li>With the time cursors, measure how wide the smear of the falling edge is.</li>
+<li>Persistence <b>Off</b>, Position <b>0</b>, Time/div = <b>500 µs</b> (Period needs two rising edges on screen; at 100 µs/div there is only one). Measure CH1 <b>Period</b> with Statistics and record σ.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> the falling edge's smear is no wider than about two sample intervals (1 / Sa), with no stray dots far from it; σ of Period below 0.3 % of 1 ms. Test board: no smear at all (40 captures, edge positions within 0.01 µs; the dots land on the same spots every time because the generator and the ADC run from the same crystal), Period 1.000000 ms, σ 1.2 ns. With an independent source the edge would smear by up to one sample interval: that is normal, not jitter.</p></div>
+<p class="see">Background: <a href="fundamentals.html#disp-persist">persistence and jitter</a>; details: <a href="reference.html#acq-time">reference §3.5</a>.</p>
+</div>
+
+<div class="test" id="d4">
+<h3>D4 · Wall-clock check (independent)</h3>
+<div class="meta"><b>Checks</b><span>The scope's time axis against real time</span><b>Wiring</b><span>As D1, plus an LED with 1 kΩ in series from GPIO 25 to GND.</span></div>
+<ol>
+<li>Gen: Square, 0.1 Hz, 50 % (5 s on, 5 s off). Time/div = 2 s (roll mode).</li>
+<li>Start the stopwatch at an LED switch-on, count 6 switch-ons, stop at the 7th (60 s in theory).</li>
+<li>Meanwhile press STOP after a few periods and measure one period with the time cursors.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> stopwatch time ÷ 6 and the scope's period agree within 1 %, and both are about 10 s.</p></div>
+</div>
+
+<div class="test" id="d5">
+<h3>D5 · Recognising aliasing</h3>
+<div class="meta"><b>Wiring</b><span>As D1, 1000 Hz.</span></div>
+<ol>
+<li>Acquire = <b>Normal</b>, Memory = <b>1000</b>. Horizontal → Mode = Y-T, Auto roll = off.</li>
+<li>Start at 500 µs/div, then step Time/div slower one step at a time up to 200 ms, watching Frequency and Sa.</li>
+<li>Stay at a setting where the picture is wrong, then switch Acquire to <b>Hi-Res</b>.</li>
+<li>Set Memory back to auto and Acquire to Normal.</li>
+</ol>
+<div class="pass"><p><b>Expected:</b> correct (1 kHz) while Sa is at least 2 kSa/s; below that a false, slower wave or a flat line at a wrong level, which changes when only the time base changes. Test board (Memory 1000): Frequency right down to 50 ms/div (2 kSa/s), but already at 20 ms/div (5 kSa/s) the Mean jumps between captures (1.32–1.92 V instead of 1.62 V); 100 ms/div (1 kSa/s): a flat line at 3.1 V; 200 ms/div (500 Sa/s): a flat line at 0.13 V. Flat lines rather than slow waves appear because the generator and the ADC share a crystal: with an independent source you see a slow false wave. In Hi-Res the false wave disappears and the trace shows the square wave's average (test board: 1.62 V). With Memory auto the picture is right again. <b>Pass:</b> you can see the reading change with the time base, and Hi-Res removes the false wave.</p></div>
+<p class="see">Background: <a href="fundamentals.html#alias">fundamentals, aliasing</a>.</p>
+</div>
+
+<div class="test" id="d6">
+<h3>D6 · DMA engine: fast signals, time base and word order</h3>
+<div class="meta"><b>Checks</b><span>The DMA sample clock, that samples are in order, and the fastest edge the input shows in real time</span><b>Wiring</b><span>GPIO 25 —1 kΩ— GPIO 34 (as D1), short wires.</span></div>
+<ol>
+<li>Acquire = <b>Normal</b>, ADC = <b>DMA</b>. Gen: Square, 10 kHz, 50 %. Time/div = 20 µs, trigger rising at 1.65 V, Normal.</li>
+<li>Measure CH1 <b>Frequency</b>, <b>Duty cycle</b> and <b>Rise</b> with Statistics. Note Sa.</li>
+<li>Draw → <b>Dots</b>. Look closely at the flat tops and bottoms and at the edges.</li>
+<li>Set the generator to 100 kHz and Time/div to 5 µs. Record Frequency.</li>
+<li>Back to 10 kHz, 20 µs/div, and switch ADC to <b>analogRead</b> for comparison.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> Frequency 10.00 kHz ± 0.5 % and Duty 50 ± 2 % with DMA. Edges rise in one direction only, with no dots jumping back and forth near an edge or sticking out of the flat parts (that would mean samples out of order). At 100 kHz (2.5 samples per period) the trace is a rough triangle and μ of Frequency reads about 100 kHz, within a few percent (each capture's edges fall on the 4 µs sample grid; test board: 99.22 kHz with σ 6.6 kHz in one run, 97.84 kHz with σ 5.8 kHz in another). Rise reads one or two sample intervals (test board: 3.2 µs at 250 kSa/s): the edge is faster than the sampling. With analogRead (21.7 kSa/s; the time base cannot go below 50 µs/div) only about two points fall in each period: the picture is a few scattered dots and Frequency is wrong (test board: μ 9.05 kHz). That is aliasing: analogRead is for slow signals.</p></div>
+<p class="see">Background: <a href="fundamentals.html#meas-limits">how precise a measurement can be</a>, <a href="fundamentals.html#input">the input</a>.</p>
+</div>
+
+<!-- ============================================================ E -->
+<p class="stage">Stage E</p>
+<h2 id="e">E. Trigger</h2>
+<p>Stages E, F (F1–F2) and G (G1–G3) use the same <b>test RC circuit</b>: wire it once and keep it until G4. Background for the whole stage: <a href="fundamentals.html#trigger">fundamentals, the trigger</a>.</p>
+<figure>
+<svg viewBox="0 0 700 230" class="sch" role="img" aria-label="Test RC circuit">
+  <text x="10" y="56" class="m">GPIO25 (gen)</text>
+  <line x1="110" y1="50" x2="140" y2="50"/><rect x="140" y="42" width="60" height="16"/><text x="148" y="34" class="m">10 kΩ</text>
+  <line x1="200" y1="50" x2="380" y2="50"/><circle cx="250" cy="50" r="4" class="dot"/><text x="238" y="34" class="acc">A</text>
+  <line x1="250" y1="50" x2="250" y2="90"/><rect x="242" y="90" width="16" height="50"/><text x="200" y="122" class="m">10 kΩ</text><line x1="250" y1="140" x2="250" y2="190"/>
+  <line x1="250" y1="50" x2="250" y2="50"/>
+  <rect x="300" y="42" width="60" height="16"/><text x="292" y="34" class="m">R = 10 kΩ</text>
+  <line x1="360" y1="50" x2="470" y2="50"/><circle cx="430" cy="50" r="4" class="dot"/><text x="418" y="34" class="acc">B</text>
+  <line x1="430" y1="50" x2="430" y2="110"/><line x1="412" y1="110" x2="448" y2="110"/><line x1="412" y1="120" x2="448" y2="120"/><line x1="430" y1="120" x2="430" y2="190"/><text x="456" y="122" class="m">C = 100 nF</text>
+  <line x1="60" y1="190" x2="560" y2="190"/><text x="566" y="196" class="m">GND</text>
+  <path d="M250 50 C 250 50, 250 50, 250 50"/>
+  <line x1="250" y1="70" x2="180" y2="70" class="dash"/><text x="10" y="82" class="m">A —1 kΩ— GPIO35 (CH2)</text>
+  <line x1="470" y1="50" x2="520" y2="50" class="dash"/><text x="526" y="56" class="m">B —1 kΩ— GPIO34 (CH1)</text>
+</svg>
+<figcaption>Figure V2 — Test RC circuit. The 10k/10k divider at A turns the 3.3 V generator into a 1.65 V source with 5 kΩ output resistance, so A and B never exceed 1.65 V. Time constant τ = (5 kΩ + 10 kΩ) × 100 nF = 1.5 ms. The current through R is (v<sub>A</sub> − v<sub>B</sub>) / R.</figcaption>
+</figure>
+<p><b>What you will see:</b> when the generator pin goes high, A jumps at once to about 1.1 V and then creeps towards 1.65 V, while B (the capacitor) charges smoothly from 0 towards 1.65 V with τ ≈ 1.5 ms. When the pin goes low, A drops to about 0.55 V and falls towards 0, and B discharges. So CH2 (A) is a square wave with curved tops, CH1 (B) the "shark fin" charge and discharge curves. Near 0 V both sit on the ADC's floor (≈ 0.14 V).</p>
+<p><b>Generator for all of stage E</b> (unless a test says otherwise): Gen tab → Pin GPIO25, Square, 50 Hz, Duty 50 %. If your meter measures resistance and capacitance, measure R and C before you start: G1–G3 use them.</p>
+<p><b>Starting point for every E test:</b> Data tab → Reset all settings. This turns on CH1 (GPIO 34 = B, 500 mV/div) and CH2 (GPIO 35 = A, 1 V/div), sets the trigger to CH1, rising, 1.65 V, Auto, and Time/div to 1 ms, and leaves the generator off: set the generator again afterwards.</p>
+
+<div class="test" id="e1">
+<h3>E1 · Trigger level is where the trace crosses</h3>
+<div class="meta"><b>Checks</b><span>That t = 0 is exactly where the signal crosses the level you set</span><b>Wiring</b><span>Test RC circuit; CH1 = B.</span></div>
+<ol>
+<li>Starting point, generator on. You should see B's charge and discharge curves on CH1.</li>
+<li>Trig/Acq tab → Trigger: Mode <b>Normal</b>, Source <b>CH1</b>, edge <b>↑ Rise</b>.</li>
+<li>Set the trigger level to about <b>1.00 V</b> (each click on − or + beside Level moves it by a tenth of CH1's Volts/div, so 13 clicks on − take 1.65 V to 1.00 V; or drag the ◀T marker). Write down the value the Level box shows.</li>
+<li>Scope tab → Horizontal → Time/div = <b>100 µs</b>.</li>
+<li>Press <b>STOP</b> (the RUN key).</li>
+<li>Measure tab → Cursors → <b>Time</b>. Drag line A until its time reads between −2 µs and +2 µs.</li>
+<li>Read <b>CH1 A …</b> in the cursor readout and write it next to the level.</li>
+<li>Press RUN and repeat steps 3–7 at about <b>0.50 V</b> and <b>1.40 V</b>. Then set the edge to <b>↓ Fall</b> and repeat at the same three levels.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> at every level and on both edges, the voltage at t = 0 equals the level within your C3 error plus 10 mV (test board: exactly the level, to 1 mV, in all six cases). A constant offset, or a difference that grows on steeper slopes, is a failure worth reporting.</p></div>
+<p class="see">Background: <a href="fundamentals.html#trig-interp">trigger interpolation</a>.</p>
+</div>
+
+<div class="test" id="e2">
+<h3>E2 · Modes: Auto, Normal, Single, Force, and a hidden trigger source</h3>
+<div class="meta"><b>Checks</b><span>That each trigger mode behaves as on a bench scope, and that a switched-off trigger source is still used</span><b>Wiring</b><span>Test RC circuit.</span></div>
+<ol>
+<li>Starting point, generator on, Time/div 1 ms. Trigger: <b>Normal</b>, CH1, Rise, level <b>2.00 V</b> (above anything B reaches).</li>
+<li>Switch the mode to <b>Auto</b>.</li>
+<li>Set the level back to about <b>1.00 V</b> and the mode to <b>Normal</b>.</li>
+<li>Press <b>SINGLE</b>; afterwards press RUN.</li>
+<li>Set the level to 2.00 V again (Normal), then press <b>FORCE</b>. Set the level back to about 1.00 V.</li>
+<li>Scope tab → Channels &amp; math → CH1, untick <b>on</b>. Keep the trigger on CH1, Rise, about 1.00 V, Normal. Turn CH1 back on afterwards.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> (1) status <b>Wait</b>, picture frozen. (2) status <b>Auto</b>, curves drift sideways. (3) <b>Trig'd</b>, picture still. (4) run chip <b>SINGLE</b> while waiting, then <b>STOP</b> with one capture on screen. (5) one capture appears at once, then nothing. (6) status <b>Trig'd · CH1 hidden</b>; CH2's picture stands still with A's upward jump about 1.4–1.7 ms left of t = 0 (test board, 115 nF: 1.60 ms): the trigger is still watching B. With CH1 hidden, Sa halves at 100 µs/div (250 → 125 kSa/s) but not at 1 ms/div.</p></div>
+<p class="see">Background: <a href="fundamentals.html#trig-modes">Auto, Normal and Single</a>, <a href="fundamentals.html#trig-more">hidden source</a>.</p>
+</div>
+
+<div class="test" id="e3">
+<h3>E3 · Pre-trigger and position</h3>
+<div class="meta"><b>Checks</b><span>That the samples before t = 0 really were recorded before the trigger</span><b>Wiring</b><span>Test RC circuit.</span></div>
+<ol>
+<li>Starting point, generator on. Trigger: Normal, CH1, Rise, about 1.00 V. Time/div 1 ms.</li>
+<li>Scope tab → Horizontal → Position: hold − until it reads <b>−5 ms</b> (or drag the orange triangle). The trigger point is now at the right edge.</li>
+<li>Then set Position to <b>+5 ms</b> (trigger at the left edge). Press <b>0</b> afterwards.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> at −5 ms the screen shows the 10 ms before the trigger: at the left edge B is still coming down (about 0.6–0.7 V and falling), reaches the floor within 2–3 ms, starts to rise about 1.4–1.6 ms before the right edge and crosses the level exactly at the trigger point (test board: 0.66 V at the left edge, rise from 1.4 ms before t = 0). At +5 ms the curve starts at the level, rises towards 1.65 V, and starts to fall again about 8.4 ms after t = 0 (≈ 0.7 V at the right edge).</p></div>
+<p class="see">Background: <a href="fundamentals.html#trig-how">how the trigger works, pre-trigger</a>.</p>
+</div>
+
+<div class="test" id="e4">
+<h3>E4 · Both edges</h3>
+<div class="meta"><b>Checks</b><span>That triggering on both edges catches rising and falling edges at several time bases</span><b>Wiring</b><span>Test RC circuit.</span></div>
+<ol>
+<li>Starting point, generator on. Trigger: Normal, CH1, edge <b>↕ Both</b>, about 1.00 V.</li>
+<li>Display tab → Persistence → <b>Long</b>.</li>
+<li>Look at Time/div 500 µs, 1 ms and 5 ms, about 10 seconds each. Set Persistence back to Off afterwards.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> at every time base a rising and a falling curve pass through the trigger point, overlaid like an X. If only one shape ever appears, the scope is locking onto one edge.</p></div>
+</div>
+
+<div class="test" id="e5">
+<h3>E5 · Auto and Normal on a slow signal</h3>
+<div class="meta"><b>Checks</b><span>Auto and Normal on a signal that repeats more slowly than the Auto wait</span><b>Wiring</b><span>Test RC circuit.</span></div>
+<ol>
+<li>Starting point. Gen: Square, <b>5 Hz</b>, 50 %. Time/div 1 ms. Trigger: CH1, Rise, about 1.00 V, <b>Auto</b>. Watch 10 seconds.</li>
+<li>Switch to <b>Normal</b> and watch 10 seconds.</li>
+<li>Still in Normal, set the generator to <b>Off</b>. Afterwards set it back to 50 Hz.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> in Auto the status mostly shows <b>Auto</b> and the rising curve appears in different places or not at all (test board: 25–26 of 30 captures forced). In Normal: <b>Trig'd</b>, the curve stays at the trigger point, about 5 updates per second. Generator off: <b>Wait</b>, last picture kept.</p></div>
+<p class="see">Background: <a href="fundamentals.html#trig-modes">why slow signals need Normal mode</a>.</p>
+</div>
+
+<!-- ============================================================ F -->
+<p class="stage">Stage F</p>
+<h2 id="f">F. Acquire modes</h2>
+<p>Background for the whole stage: <a href="fundamentals.html#decimation">decimation</a>, <a href="fundamentals.html#modes">acquire modes</a> and <a href="fundamentals.html#ets">ETS</a>.</p>
+
+<div class="test" id="f1">
+<h3>F1 · Peak detect catches narrow pulses</h3>
+<div class="meta"><b>Checks</b><span>That Peak shows short events which Normal misses at a low sample rate</span><b>Wiring</b><span>Test RC circuit; watch CH2 (point A, which follows the generator at once).</span></div>
+<ol>
+<li>Starting point. Gen: Square, <b>20 Hz</b>, Duty <b>1 %</b> (one 0.5 ms pulse every 50 ms). Time/div <b>50 ms</b>. Trig/Acq tab → Acquire → Memory = <b>500</b>. Trigger: Auto.</li>
+<li>Acquire <b>Normal</b>: count the pulses on CH2 in each capture, over about 10 captures.</li>
+<li>Acquire <b>Peak</b>: count again.</li>
+<li>Set Memory back to auto.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> in Normal pulses go missing (test board: whole captures with all 10 or none, because generator and ADC share a crystal; with an independent source they would be scattered). In Peak all 10 appear at full height in every capture. With Memory auto, Normal catches them too (higher sample rate).</p></div>
+</div>
+
+<div class="test" id="f2">
+<h3>F2 · Average needs a stable trigger</h3>
+<div class="meta"><b>Checks</b><span>That Average reduces noise on a triggered signal, and smears an untriggered one</span><b>Wiring</b><span>Test RC circuit; CH1 = B.</span></div>
+<ol>
+<li>Starting point, generator Square 50 Hz. Trigger: <b>Normal</b>, source <b>CH2</b>, edge <b>↓ Fall</b>, level about <b>0.80 V</b>. Time/div <b>100 µs</b>. Horizontal → Position = <b>−500 µs</b>: the screen shows the last millisecond before the generator switches off, where B is flat at about 1.65 V.</li>
+<li>Measure: add CH1 <b>AC RMS</b> with Statistics.</li>
+<li>Acquire <b>Normal</b>: wait until n &gt; 50, note μ. Acquire <b>Average</b>, Averages = 16: Reset, n &gt; 50, note μ. Acquire <b>Hi-Res</b>: Reset, n &gt; 50, note μ.</li>
+<li>Time/div 1 ms, Position 0, trigger level <b>2.00 V</b>, mode <b>Auto</b>, Acquire Average: watch the trace for a few seconds.</li>
+<li>Afterwards: Acquire Hi-Res, trigger CH1, Rise, about 1.00 V, Normal.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> with the trigger, Average's AC RMS is clearly lower than Normal's (test board: 2.89 → 1.86 mV; not the full ÷ 4 because B still creeps up ≈ 5 mV across the window). Hi-Res gives almost nothing here (test board 2.74 mV: at this time base the ADC is already at full speed, one reading per point). Without a trigger the averaged trace smears towards a flat line.</p></div>
+</div>
+
+<div class="test" id="f3">
+<h3>F3 · ETS shows fast edges of repeating signals</h3>
+<div class="meta"><b>Checks</b><span>That ETS rebuilds an edge far faster than 4 µs, that its rise time is the input's RC, and that it warns when it cannot help</span><b>Wiring</b><span>Direct: <code>GPIO25 → 1 kΩ → GPIO34</code>. Nothing else on GPIO34.</span></div>
+<ol>
+<li>Connect. Scope tab: CH1 on, <b>CH2 off</b>. Gen: Square, <b>30 901 Hz</b>, 50 %. Trig/Acq: source CH1, ↑ Rise, level 1.65 V, Auto. Measure: add CH1 <b>Rise 10–90 %</b>.</li>
+<li>Acquire <b>Normal</b>, Time/div 5 µs: note Rise and Sa.</li>
+<li>Acquire <b>ETS</b>. Wait 3 s. Note the Acquire line (period, points per period, step) and Rise. Then Time/div <b>100 ns</b>: note Sa and Rise.</li>
+<li>Gen <b>10 000 Hz</b> exactly: look at the status chip. Then 10 013 Hz.</li>
+<li>Trigger level <b>3.30 V</b>: look at the status chip. Back to 1.65 V.</li>
+<li>Acquire back to Normal.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> Normal: Rise ≈ 3.2 µs at 250 kSa/s. ETS: period 32.36 µs (30.90 kHz), steps of a few ns to tens of ns (test board: 10.5 ns, "94.9 MSa/s ETS"), Rise 20–45 ns (test board 27–32 ns = 2.2 × 1 kΩ × 14 pF). 10 000 Hz: <b>ETS: locked, little gain</b>; 10 013 Hz clears it. Level 3.30 V: <b>ETS: level outside</b>. Back in Normal the time base returns to 5 µs/div. Optional: with 10 kΩ instead of 1 kΩ, Rise grows to ≈ 0.24 µs (test board: 237–242 ns, about 2.2 × 10 kΩ × 11 pF).</p></div>
+</div>
+
+<div class="test" id="f4">
+<h3>F4 · Sine wave from the DAC, and ETS on it</h3>
+<div class="meta"><b>Checks</b><span>The firmware's sine generator, ETS on a sine, and drift following</span><b>Wiring</b><span>Direct: <code>GPIO25 → 1 kΩ → GPIO34</code>. Firmware 1.5.0 or newer.</span></div>
+<ol>
+<li>Connect. CH1 on, CH2 off. Gen: pin GPIO25, <b>Sine</b>, type <b>50 000</b> Hz (the field jumps to the nearest step, 50 019.8 Hz), Amplitude <b>±0.8 V</b>. Trig/Acq: CH1, ↑ Rise, 1.65 V, Auto. Measure: add CH1 <b>Pk-Pk</b>.</li>
+<li>Acquire <b>Normal</b>, Time/div 5 µs. Note Pk-Pk and the shape.</li>
+<li>Acquire <b>ETS</b>. Wait 3 s. Note Pk-Pk, the period on the Acquire line and the spread.</li>
+<li>Try 5 kHz, 20 kHz and 100 kHz (Time/div 50 µs, 10 µs, 2 µs; for 100 kHz type <b>99 900</b>, which becomes 99 909 Hz, step 765), then 120 kHz.</li>
+<li>Amplitude ±0.4 V, then ±0.2 V. Then 5 kHz, Time/div 1 µs, trigger <b>↓ Fall</b>.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> Normal: a polygon of about 5 points per period, Pk-Pk ≈ 1.46–1.49 V (peaks missed). ETS: a smooth sine, Pk-Pk 1.55–1.58 V, period ≈ 20.0 µs (≈ 50.0 kHz: the generator's frequency comes in ≈ 130.6 Hz steps, and each step is about 0.1 % uncertain), Acquire line "follows the source's drift", spread below ≈ 15 mV up to 100 kHz (test board, v1.10.3: 50 kHz Pk-Pk 1.564 V, period 19.990 µs, spread 4.1 mV; 5 kHz 4.9638 kHz, 2.1 mV; 20 kHz 19.989 kHz, 3.1 mV). 120 kHz: <b>ETS: signal too fast</b>. Typing 100 000 gives step 766 = 100 040 Hz, just above ETS's limit of 2.5 samples per period at 250 kSa/s: it also says <i>signal too fast</i>. That is the limit doing its job, not a fault. Pk-Pk halves with each amplitude step (test board, Normal at 1 kHz: 1.593 / 0.787 / 0.395 V; at 50 kHz Normal 1.49 / 0.76 / 0.41 V). At 1 µs/div a narrow 0.2–0.3 V dip appears about 1–2 µs after t = 0: the DAC's glitch.</p></div>
+<p class="see">Background: <a href="fundamentals.html#ets-drift">sources that drift</a>, <a href="fundamentals.html#gen-sine">the DAC sine</a>.</p>
+</div>
+
+<!-- ============================================================ G -->
+<p class="stage">Stage G</p>
+<h2 id="g">G. Measurements and maths on real signals</h2>
+<p>These tests compare the scope's measurements and maths with what physics says the circuit must do. G1–G3 use the test RC circuit; G4 needs a different filter; G5 needs a direct wire. Background: <a href="fundamentals.html#meas">measurements</a>, <a href="fundamentals.html#math">maths channels</a>.</p>
+
+<div class="test" id="g1">
+<h3>G1 · RC time constant</h3>
+<div class="meta"><b>Checks</b><span>The Rise measurement and the time axis, against τ = R × C</span><b>Wiring</b><span>Test RC circuit; CH1 = B.</span></div>
+<ol>
+<li>Starting point, generator Square 50 Hz. Trigger: Normal, CH1, Rise, about 0.80 V. Time/div <b>2 ms</b>.</li>
+<li>Measure: add CH1 <b>Rise 10–90 %</b> with Statistics. Wait for n &gt; 50, note μ.</li>
+<li>τ<sub>measured</sub> = Rise ÷ 2.197.</li>
+<li>τ<sub>expected</sub> = (R<sub>A</sub> ÷ 2 + R) × C with your measured values (nominal (5 kΩ + 10 kΩ) × 100 nF = 1.5 ms).</li>
+<li>Cross-check: Cursors → Time; A where B starts rising, B where B reaches 63 % of its full step. ΔT = τ.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> τ<sub>measured</sub> within ±5 % of τ<sub>expected</sub> with measured R and C. With nominal values the difference can be as large as the capacitor's tolerance (±10–20 %). Test board, 115 nF: Rise 3.90–3.94 ms → τ 1.78–1.79 ms vs 1.725 ms (+3–4 %).</p></div>
+<p class="see">Background: <a href="fundamentals.html#input-rc">RC circuits</a>, <a href="fundamentals.html#cursors">cursors</a>.</p>
+</div>
+
+<div class="test" id="g2">
+<h3>G2 · i = C · dV/dt on hardware</h3>
+<div class="meta"><b>Checks</b><span>The maths channels and the derivative: the capacitor current computed two independent ways</span><b>Wiring</b><span>Test RC circuit; CH1 = B, CH2 = A.</span></div>
+<ol>
+<li>Starting point, generator Square 50 Hz, trigger Normal, CH1, Rise, about 0.80 V, Acquire Hi-Res, Time/div 2 ms.</li>
+<li>Scope tab → Channels &amp; math → <b>M1</b>. Constants: R = 10e3 and C = 100e-9 (or your measured values). Formula <code>(v2 - v1) / R</code>. Tick on.</li>
+<li><b>M2</b>: formula <code>C * dv1</code>, d/dt ± 3. Tick on.</li>
+<li>Display → Layout → <b>Split</b>.</li>
+<li>Measure: add M1 <b>Max</b>, M2 <b>Max</b>, M1 <b>Mean</b>, with Statistics.</li>
+<li>Optional: d/dt ± 10.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> M1 and M2 have the same shape and lie nearly on top of each other: a peak at each edge decaying with τ, positive while charging, negative while discharging. Peaks agree within ≈ 10 %; both read a little below 1.1 V ÷ 10 kΩ ≈ 110 µA because B's start is below the ADC floor. M1 Mean ≈ 0 (a few µA). Test board, 115 nF: M1 Max 102 µA, M2 Max 99 µA, M1 Mean 1.5 µA; with d/dt ± 10, M2 Max 90 µA (smoother, lower peak).</p></div>
+</div>
+
+<div class="test" id="g3">
+<h3>G3 · Charge: ∫ i dt = C · ΔV</h3>
+<div class="meta"><b>Checks</b><span>The Area measurement (the integral), using the capacitor's charge</span><b>Wiring</b><span>As G2.</span></div>
+<ol>
+<li>Continue from G2. Time/div <b>1 ms</b>. Trigger: source <b>CH2</b>, Rise, about 0.80 V. Horizontal → Position = <b>+5 ms</b>: the screen shows exactly the 10 ms charging half.</li>
+<li>Measure: add M1 <b>Area</b> and CH1 <b>Max</b> (the capacitor's final voltage = ΔV, since it starts at 0 V). Do not use Pk-Pk: B's start is below the ADC floor.</li>
+<li>Work out C × ΔV. Afterwards Position 0, trigger source CH1.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> Area ≈ C × ΔV within 10 % (nominal ≈ 165 nC, shown as ≈ 1.65e-7 A·s). Test board, 115 nF: Area 203.6 nC, C × Max = 191 nC (+6.5 %).</p></div>
+</div>
+
+<div class="test" id="g4">
+<h3>G4 · PWM average equals duty × voltage</h3>
+<div class="meta"><b>Checks</b><span>The Mean measurement against your multimeter, on a filtered PWM signal</span><b>Wiring</b><span>Rewire (USB unplugged): GPIO 25 —10 kΩ— node; node —10 µF— GND (electrolytic's − leg to GND); node —1 kΩ— GPIO 34 (τ = 0.1 s).</span></div>
+<ol>
+<li>Starting point. Gen: Square, 1 kHz, Duty 25. Measure: CH1 <b>Mean</b> with Statistics. Meter on the node.</li>
+<li>Wait 2 seconds, note μ and the meter reading. Repeat with Duty 50 and 75.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> the scope's Mean agrees with the meter within your C3 error, and both are close to duty × V<sub>high</sub> (with 3.30 V: 0.825, 1.65, 2.475 V). Test board (v1.10.3): scope 0.8224 / 1.6517 / 2.4817 V (σ 0.2–0.5 mV), meter 0.826 / 1.652 / 2.478 V: scope − meter −3.6 / −0.3 / +3.7 mV. Meter at High 3.303 V, so duty × V<sub>high</sub> = 0.826 / 1.652 / 2.477 V. (The scope cannot read High itself: 3.3 V is above its range and shows as a flat line near 3.1 V with CLIP.)</p></div>
+<p class="see">Background: <a href="fundamentals.html#sig-square">duty cycle and mean</a>, <a href="fundamentals.html#meas-stats">statistics</a>.</p>
+</div>
+
+<div class="test" id="g5">
+<h3>G5 · Live readings in a math channel</h3>
+<div class="meta"><b>Checks</b><span>The Measure numbers used by name inside a formula (<code>freq1</code>, <code>pp1</code>, <code>mean1</code>), and a phase-shifted sine built from them</span><b>Wiring</b><span>Rewire (USB unplugged): <code>GPIO25 → 1 kΩ → GPIO34</code>, as in F4. Firmware 1.5.1 or newer (the 135 Hz minimum).</span></div>
+<ol>
+<li>Connect. CH1 on, others off. Gen: pin GPIO25, <b>Sine</b>, <b>1 306</b> Hz (step 10; the field jumps to it if you type 1 305), Amplitude <b>±0.8 V</b>. Trig/Acq: CH1, ↑ Rise, 1.65 V, Auto; Acquire <b>Hi-Res</b>. Time/div <b>1 ms</b> (the screen shows about 13 periods).</li>
+<li>Measure: add CH1 <b>Freq</b> and CH1 <b>Pk-Pk</b>.</li>
+<li>Scope tab → Channels &amp; math → <b>M1</b>. Formula <code>mean1 + pp1 / 2 * sin(2 * pi * freq1 * t)</code>, Unit V, press <b>Fit scale</b>, tick on. Display → Layout → <b>Single</b>.</li>
+<li>Measure: add M1 <b>Freq</b> and M1 <b>Pk-Pk</b>.</li>
+<li>Change the formula to <code>mean1 + pp1 / 2 * sin(2 * pi * freq1 * t + 1.047)</code> (60°). Look at where M1's peaks fall relative to CH1's.</li>
+<li>M2: <code>freq_m1 / freq1</code>, Unit empty (a ratio has no unit), tick on, and add M2 <b>Mean</b> to the Measure list. Then M3: <code>freq3</code> (CH3 is off).</li>
+<li>Untick CH1 (keep the formulas).</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> step 3: M1 lies on top of CH1 (same size, same frequency, peaks together to within a few percent of a period: the trigger is at the mean level). M1 Freq and Pk-Pk equal CH1's within the display's rounding. Step 5: M1's peaks fall <b>1/6 of a period before</b> CH1's (about 0.13 ms at 1.3 kHz): M1 is ahead. Step 6: M2 reads 1.000 (Mean, to the displayed digits); M3 is not drawn and shows no error. Step 7: CH1's trace disappears but M1 and M2 stay, because CH1 is still the trigger source and a hidden trigger source is still recorded (status <i>Trig'd · CH1 hidden</i>, as in E2). Test board: CH1 Freq 1.3066 kHz and Pk-Pk 1.573 V, M1 identical to the last digit, M2 Mean 1.000, M1's peaks 0.13 ms ahead of CH1's. <b>Fail:</b> an error message in M1 with CH1 on, or M1 with a different frequency or size from CH1.</p></div>
+<p class="see">Background: <a href="fundamentals.html#math-live">live readings</a>; reference <a href="reference.html#math-live">§5.8</a>.</p>
+</div>
+
+<!-- ============================================================ H -->
+<p class="stage">Stage H</p>
+<h2 id="h">H. Probe library and text streams</h2>
+<p>These tests replace the scope firmware on the board: re-upload <code>firmware/esp32-dso</code> afterwards. Background: <a href="fundamentals.html#mem-text">text streams</a>.</p>
+
+<div class="test" id="h1">
+<h3>H1 · ScopeProbe example</h3>
+<div class="meta"><b>Checks</b><span>The ScopeProbe library, its event marks, and slow time bases (10 s/div)</span><b>Wiring</b><span>Rewire (USB unplugged): GPIO 25 —100 kΩ— node; node —100 µF— GND (− leg to GND); node —1 kΩ— GPIO 34. τ = 10 s nominal.</span></div>
+<ol>
+<li>Upload <code>firmware/probe-example</code>. In the scope: Baud 921600, Connect, Time/div <b>10 s</b>.</li>
+<li>Watch one cycle: a <b>charge</b> mark when the pin switches on, the curve rises and levels off; a <b>discharge</b> mark 60 s later and the curve falls.</li>
+<li>Press STOP after the discharge has fallen. Time cursors: A on the discharge mark, B where CH1 reads 37 % of CH1 at A. ΔT = τ.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> the top bar says <b>Text stream · 1 value column</b>; the marks appear at the switching moments; the discharge τ is about 10 s within the capacitor's tolerance (test board: 10.5 s). The charge levels off well below 3.3 V (test board: about 2.0 V, reaching 63 % after ≈ 5.5 s): a new electrolytic leaks 10–15 µA, which 100 kΩ cannot supply. That is the real capacitor, not a scope error.</p></div>
+</div>
+
+<div class="test" id="h2">
+<h3>H2 · Plain text at another baud rate</h3>
+<div class="meta"><b>Checks</b><span>The text-stream reader at 115200 baud</span><b>Wiring</b><span>Anything on GPIO 34 (for example a divider from 3V3).</span></div>
+<ol><li>Upload a sketch that prints <code>Serial.printf("%lu,%u\n", millis(), analogReadMilliVolts(34));</code> every 10 ms after <code>Serial.begin(115200)</code>. In the scope: Baud 115200, Connect.</li></ol>
+<div class="pass"><p><b>Pass:</b> the top bar says <b>Text stream · 1 value column</b>, Sa is about 100 Sa/s, and the voltage matches your C3 results <em>before</em> calibration: the browser's two-point calibration corrects only ESP32-DSO readings, text values are used as the sketch sends them. Test board: 100 Sa/s, 1.678 V on a node at ≈ 1.652 V (+26 mV, as in C3's uncalibrated table).</p></div>
+</div>
+
+<!-- ============================================================ I -->
+<p class="stage">Stage I</p>
+<h2 id="i">I. Robustness</h2>
+
+<div class="test" id="i1">
+<h3>I1 · Unplug, reset, long run</h3>
+<div class="meta"><b>Checks</b><span>That the page survives disconnection and reset, and does not slow down over time</span><b>Wiring</b><span>Any.</span></div>
+<ol>
+<li>While the scope is running, unplug the USB cable. Plug it in again and press Connect.</li>
+<li>While connected, press <b>Reset board</b>.</li>
+<li>Leave the scope running for 30 minutes and note frames/s at the start and the end.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> after unplugging, a message says the ESP32 was unplugged and the page keeps responding; reconnecting works. Reset board: the start-up report appears again and the generator is off. Test board (v1.10.2, Edge): unplugging showed <i>ESP32 unplugged</i>, the log said <code>serial: The device has been lost.</code>, and Connect worked again at once. After 30 minutes frames/s is unchanged (test board: 22.7 frames/s after 33 minutes, no memory growth; again with v1.10.2, two channels at 1 ms/div: 22.7 frames/s at the start, 22.0–23.0 throughout, 22.0 after 30 minutes, 41 148 captures, page memory 33 → 35 MB, 2 damaged frames dropped).</p></div>
+</div>
+
+<h2 id="fail">When a test fails</h2>
+<ol>
+<li><b>Repeat it once</b>, checking the wiring with the USB cable unplugged.</li>
+<li><b>Check the reference:</b> measure the same point with the meter again; check the meter's battery.</li>
+<li><b>Isolate:</b> another channel (GPIO), another cable, another USB port, Demo mode.</li>
+<li><b>Write down</b> the test number, what you expected, what you got, and the log lines. A screenshot (Data → Screenshot) and a CSV (Data → CSV screen) are the most useful evidence.</li>
+</ol>
+<p>Some failures are limits of the ESP32 rather than faults (for example a board without factory calibration in B2/C3). The result is still valuable: it is the error to allow for in every measurement. The <a href="fundamentals.html#habits">common mistakes</a> table in the fundamentals may also help.</p>
+
+<h2 id="sheet">Record sheet</h2>
+<p>Board: ____________ Core version: ______ analogRead: ______ µs cal: ______ Meter: ____________ Date: ________</p>
+<h4>C3 · Voltage accuracy (CH1 / GPIO 34)</h4>
+<div class="scroll"><table class="rec">
+<tr><th>Target</th><th>Meter (V)</th><th>Scope μ (V)</th><th>σ (mV)</th><th>Error μ − meter (mV)</th></tr>
+<tr><td>0.30 V</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>0.60 V</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>1.00 V</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>1.50 V</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>2.00 V</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>2.40 V</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+</table></div>
+<h4>C3 · Voltage accuracy (CH2 / GPIO 35)</h4>
+<div class="scroll"><table class="rec">
+<tr><th>Target</th><th>Meter (V)</th><th>Scope μ (V)</th><th>σ (mV)</th><th>Error μ − meter (mV)</th></tr>
+<tr><td>0.30 V</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>1.00 V</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>1.50 V</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>2.40 V</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+</table></div>
+<h4>Other results</h4>
+<div class="scroll"><table class="rec">
+<tr><th>Test</th><th>Quantity</th><th>Expected</th><th>Measured</th><th>Pass?</th></tr>
+<tr><td>C1</td><td>0 V reading (μ)</td><td>&lt; 0.2 V, floor shown</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>C2</td><td>3V3: meter / scope</td><td>CLIP shown</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>C4</td><td>Cell: meter / scope</td><td>as C3</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>C5</td><td>AC RMS Normal / Hi-Res</td><td>Hi-Res lower</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>C6</td><td>Crosstalk</td><td>&lt; 10 mV</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>C7</td><td>×2 probe vs meter</td><td>± C3 × 2 + 2 %</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>D1</td><td>Freq / duty at 1 kHz</td><td>±0.5 % / ±2 %</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>D1</td><td>Filter: meter vs d × V<sub>high</sub></td><td>agree</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>D2</td><td>10 Hz / 100 Hz / 1 kHz / 5 kHz</td><td>±0.5 %</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>D3</td><td>Edge smear / σ(Period)</td><td>≤ 2 samples / &lt; 0.3 %</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>D4</td><td>Stopwatch ÷ 6 / scope period</td><td>agree ±1 %</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>E1</td><td>Value at t = 0, Rise (≈1.0 / 0.5 / 1.4 V)</td><td>= level ± (C3 + 10 mV)</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>E1</td><td>Value at t = 0, Fall (≈1.0 / 0.5 / 1.4 V)</td><td>= level ± (C3 + 10 mV)</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>E2</td><td>Hidden CH1 source: A's jump before t = 0</td><td>≈ 1.4–1.7 ms</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>F1</td><td>Pulses seen Normal / Peak</td><td>Peak: all 10</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>F2</td><td>AC RMS Normal / Average 16 / Hi-Res</td><td>Average, Hi-Res lower</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>F3</td><td>Rise Normal / ETS (30 901 Hz); locked at 10 kHz</td><td>≈ 3.2 µs / 20–45 ns; warning</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>F4</td><td>Sine 50 kHz ±0.8 V: Pk-Pk Normal / ETS; 120 kHz</td><td>≈ 1.46 V / 1.55–1.58 V; “too fast”</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>G1</td><td>τ measured / expected</td><td>±5 %</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>G2</td><td>Peak M1 / M2, M1 mean</td><td>±10 %, ≈ 0</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>G3</td><td>Area / C·ΔV</td><td>±10 %</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>G4</td><td>Mean vs meter</td><td>as C3</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>G5</td><td>Rebuilt sine (M1) vs CH1: Freq, Pk-Pk; 60° lead</td><td>equal; peaks 1/6 period earlier</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>H1</td><td>τ (probe example)</td><td>≈ 10 s</td><td class="blank"></td><td class="blank"></td></tr>
+</table></div>
+<p class="lead" style="margin-top:40px;font-size:14px">ESP32 Scope v1.11.0 · verification guide 2.2.0</p>
+
+</main>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ESP32 Scope — a browser oscilloscope for the ESP32</title>
+<meta name="description" content="Turn a classic ESP32 DevKit into a four-channel oscilloscope that runs in your browser: triggering, measurements, math channels, FFT, equivalent-time sampling and a signal generator. Free and open source.">
+<meta name="theme-color" content="#141414">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/doc.css">
+<link rel="stylesheet" href="css/home.css">
+<script type="module" src="vendor/esp-web-tools/install-button.js"></script>
+<script src="js/docnav.js" defer></script>
+</head>
+<body>
+<header class="docnav"><div class="in"><a href="index.html" class="home cur"><b><span>ESP32</span> Scope</b></a>
+  <button type="button" class="navtoggle" aria-expanded="false" aria-controls="navlinks" aria-label="Menu"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg></button>
+  <div class="links" id="navlinks"><a href="scope.html">Open the scope</a><a href="#install">Install firmware</a><a href="manual.html">User guide</a><a href="fundamentals.html">Fundamentals</a><a href="reference.html">Technical reference</a><a href="verify.html">Verification guide</a><a href="https://github.com/debjoy-howlader/esp32-web-oscilloscope">GitHub</a></div>
+</div></header>
+
+<main class="home-main">
+
+<section class="hero">
+  <div>
+    <h1>An oscilloscope for the <span class="red">ESP32</span>, in your browser</h1>
+    <p class="lead">Turn a classic ESP32 DevKit into a four-channel scope with triggering, measurements, math channels, an FFT, equivalent-time sampling and a signal generator. Flash the board from this page, plug it in, press Connect. Nothing else to install.</p>
+    <div class="cta">
+      <a class="btn primary" href="scope.html">Open the scope</a>
+      <a class="btn" href="#install">Install the firmware</a>
+      <a class="btn" href="https://github.com/debjoy-howlader/esp32-web-oscilloscope/releases/latest/download/esp32-scope.zip">Download <small>(zip, for a local copy)</small></a>
+    </div>
+    <p class="shotcap" style="margin-top:14px">No board yet? Open the scope and choose Source → <b>Demo</b>: a simulated ESP32 measuring an RC circuit.</p>
+  </div>
+  <figure class="deck" data-variant="peek" aria-roledescription="carousel" aria-label="Screenshots of the scope">
+    <div class="cards">
+      <img class="shotcard" src="img/shot-1.jpg" width="1400" height="820" alt="A capacitor's charge and discharge curve with the square wave driving it, and the capacitor current calculated two ways below. Scope tab open." data-cap="An RC circuit: the capacitor's voltage, the square wave that drives it, and below, the capacitor's current worked out two ways.">
+      <img class="shotcard" src="img/shot-2.jpg" width="1400" height="820" alt="A square wave above and its frequency spectrum below, with peaks at the odd harmonics. Display tab open." data-cap="A square wave and its spectrum: the FFT shows its odd harmonics, each smaller than the last." loading="lazy">
+      <img class="shotcard" src="img/shot-3.jpg" width="1400" height="820" alt="A green figure-of-eight style Lissajous curve on a dark green screen. Signal generator tab open." data-cap="A Lissajous figure in X-Y mode: two sine waves in a 3 : 2 ratio, made with math channels." loading="lazy">
+      <img class="shotcard" src="img/shot-4.jpg" width="1400" height="820" alt="The RC circuit on a light amber screen with two time cursors, and a list of measurements with statistics. Measure tab open." data-cap="Measurements with statistics, and time cursors measuring one period." loading="lazy">
+      <img class="shotcard" src="img/shot-5.jpg" width="1400" height="820" alt="The capacitor voltage drawn as dots on a greenish monochrome LCD-style screen. Trigger and acquisition tab open." data-cap="Long persistence: many sweeps of the capacitor's voltage drawn on top of each other." loading="lazy">
+    </div>
+    <figcaption>
+      <span class="cap" aria-live="polite"></span>
+      <span class="deckctl"><button type="button" class="prev" aria-label="Previous screenshot">&#8592;</button><span class="count"></span><button type="button" class="next" aria-label="Next screenshot">&#8594;</button></span>
+    </figcaption>
+  </figure>
+</section>
+
+<p class="kicker">Getting started</p>
+<h2>Three steps</h2>
+<div class="steps">
+  <div class="step"><h3>Install the firmware</h3><p>Connect the ESP32 by USB and use the installer below (Chrome or Edge). Or build it yourself from <code>firmware/esp32-dso</code> with PlatformIO.</p><p><a href="#install">Firmware installer</a></p></div>
+  <div class="step"><h3>Open the scope</h3><p>Source = USB serial, Baud = 921600, Connect, pick the board's port, and the trace appears.</p><p><a href="scope.html">Open the scope</a> · <a href="manual.html#quick">Quick start</a></p></div>
+  <div class="step"><h3>Wire it safely</h3><p>The ESP32's pins take 0–3.3 V only. Use a 1 kΩ resistor in series with every input, and a divider for anything higher.</p><p><a href="manual.html#safety">Safety rules</a> · <a href="manual.html#wiring">Wiring the inputs</a></p></div>
+</div>
+
+<p class="kicker">Other ways in</p>
+<h2>Already have a sketch running? Watch it without the firmware</h2>
+<p class="lead">The scope firmware gives the fastest sampling and every feature, so it is the one to start with. But the scope also reads what your own programs send over USB:</p>
+<div class="grid3">
+  <div class="feat"><h3>Add it to your project</h3><p>Two lines and a small library (<code>ScopeProbe</code>) let your sketch keep doing its job while it streams pin voltages to the scope in the background, with marks for events. <a href="manual.html#q-probe">How</a></p></div>
+  <div class="feat"><h3>Any sketch that prints</h3><p>Lines like <code>12345,1650</code> (time in ms, then values) from <code>Serial.printf</code> are plotted as they arrive, at any baud rate. No library needed. <a href="manual.html#q-text">How</a></p></div>
+  <div class="feat"><h3>No board at all</h3><p>Choose Source → <b>Demo</b>: a simulated ESP32 measuring an RC circuit, so you can learn every control first. <a href="scope.html">Open the scope</a></p></div>
+</div>
+
+<p class="kicker">Features</p>
+<h2>What it does</h2>
+<p class="lead">Numbers are what one test board measured (ESP32-D0WD, Arduino core 3.3.12). The verification guide shows how to check them on yours.</p>
+<div class="grid3">
+  <div class="feat"><h3>Real-time sampling</h3><p>Up to <span class="num">250 kSa/s</span> with the ESP32's DMA ADC mode, shared by up to four channels. Normal, Peak detect, Hi-Res and Average acquisition.</p></div>
+  <div class="feat"><h3>Equivalent-time sampling</h3><p>For repeating signals: points down to <span class="num">≈ 10 ns</span> apart, time bases to 50 ns/div. Shows edges as fast as the input itself (≈ 22 ns through 1 kΩ).</p></div>
+  <div class="feat"><h3>Trigger like a bench scope</h3><p>Edge trigger on any channel, Auto / Normal / Single / Force, pre-trigger, holdoff, noise reject. Roll mode for slow signals.</p></div>
+  <div class="feat"><h3>Measurements and cursors</h3><p>17 automatic measurements (frequency, RMS, rise time, duty, area …) with statistics, plus time and level cursors.</p></div>
+  <div class="feat"><h3>Math channels</h3><p>Formulas with derivatives and integrals: see a capacitor's current as <code>C * dv1</code>, or use live readings like <code>freq1</code> and <code>pp1</code>.</p></div>
+  <div class="feat"><h3>FFT, X-Y, persistence</h3><p>Spectrum with windowing, X-Y mode for Lissajous figures, persistence for jitter and glitches, split and stacked layouts.</p></div>
+  <div class="feat"><h3>Signal generator</h3><p>The board drives its own test signals: square <span class="num">0.01 Hz – 1 MHz</span> with adjustable duty, or a DAC sine from 130.6 Hz to 200 kHz.</p></div>
+  <div class="feat"><h3>Calibrated</h3><p>A two-point calibration against your multimeter: the test board then agreed with a meter within <span class="num">±4 mV</span>.</p></div>
+  <div class="feat"><h3>Plot any sketch</h3><p>A small library (<code>ScopeProbe</code>) or plain <code>Serial.printf</code> lines turn the scope into a plotter for your own projects, at any baud rate.</p></div>
+</div>
+
+<p class="kicker">Before you start</p>
+<h2>What you need, and what it is not</h2>
+<div class="need">
+  <div>
+    <h3>You need</h3>
+    <ul>
+      <li>A <b>classic ESP32</b> board (ESP32-WROOM-32, DevKitC and similar). S2, S3, C3 and C6 boards are not supported.</li>
+      <li>A USB <b>data</b> cable (some cables only charge).</li>
+      <li><b>Chrome or Edge</b> on a computer (Windows, Linux or macOS). Phones can read the documents and run the demo, but cannot connect to the board.</li>
+      <li>A few resistors (1 kΩ, 10 kΩ) and a breadboard. A multimeter helps for calibration.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>It is not</h3>
+    <ul>
+      <li><b>Not for high voltages.</b> Inputs are 0–3.3 V, not 5 V tolerant. Never connect it to mains or anything powered directly from mains.</li>
+      <li><b>Not a lab instrument.</b> There is no analogue front end and no anti-alias filter; real-time sampling stops at 250 kSa/s.</li>
+      <li><b>Tested on one board.</b> Run the verification guide before you trust a reading.</li>
+    </ul>
+  </div>
+</div>
+
+<section id="install">
+<p class="kicker">Firmware</p>
+<h2>Install the firmware from this page</h2>
+<p class="lead">Writes the ESP32-DSO firmware to the board over USB, straight from the browser.</p>
+<div class="flashbox">
+  <div class="row">
+    <esp-web-install-button manifest="flash/manifest.json">
+      <button slot="activate" class="btn primary" type="button">Connect and install</button>
+      <span slot="unsupported">Your browser cannot reach USB ports. Use Chrome or Edge on a computer.</span>
+      <span slot="not-allowed">The installer only works on the published site or from your own computer, not inside another page.</span>
+    </esp-web-install-button>
+    <span class="small">Firmware ESP32-DSO 1.5.1 · classic ESP32 only</span>
+  </div>
+  <p id="localNote" class="small" hidden>You opened this page from a file on your computer, and browsers block the installer for files. Three ways round it: use the installer on the website, or the installed app (see “Use it as an app” below; it works offline), or write the firmware file that came in this folder with Espressif’s <code>esptool</code>: <code>esptool --chip esp32 write_flash 0x0 flash/esp32-dso-1.5.1.bin</code>. Building it yourself with PlatformIO works too (user guide).</p>
+  <p><b>Before you press it:</b> plug in the board, and close anything else that is using its port (the scope tab, an Arduino or PlatformIO serial monitor). Installing replaces the program that is on the board now.</p>
+  <p class="small">If the browser does not list your board, install the USB driver for its USB chip (CP210x, CH340 or CH9102). If writing never starts, hold the board's BOOT button while it connects. To build the firmware yourself instead: <a href="manual.html#q-fw">user guide, Scope firmware</a>.</p>
+</div>
+</section>
+
+<p class="kicker">Learn</p>
+<h2>Documents</h2>
+<div class="docs">
+  <a class="doc" href="manual.html"><b>User guide</b><span>Safety, wiring, a first-steps tour and every control.</span></a>
+  <a class="doc" href="fundamentals.html"><b>Oscilloscope fundamentals</b><span>The ideas behind every control, with figures from real measurements.</span></a>
+  <a class="doc" href="reference.html"><b>Technical reference</b><span>Algorithms, formulas, protocols and the measured limits.</span></a>
+  <a class="doc" href="verify.html"><b>Verification guide</b><span>Check every claim on your own board, step by step.</span></a>
+</div>
+
+<p class="kicker">Offline</p>
+<h2>Use it as an app</h2>
+<p>In Chrome or Edge, use the <b>Install</b> icon in the address bar (or the browser menu → Install). The scope then opens in its own window from a desktop or Start-menu icon and keeps working without an internet connection, the documents and the firmware installer included. It updates itself the next time you are online. Prefer files? The <a href="https://github.com/debjoy-howlader/esp32-web-oscilloscope/releases/latest/download/esp32-scope.zip">zip download</a> has everything as loose files: open <code>scope.html</code> to use the scope and <code>index.html</code> for this page and the documents. Browsers do not let a page opened from a file write firmware, so the zip includes the firmware file for <code>esptool</code> (see the note under the installer above).</p>
+
+<footer class="foot">
+  <span>ESP32 Scope · free and open source under the <a href="https://github.com/debjoy-howlader/esp32-web-oscilloscope/blob/main/LICENSE">MIT license</a></span>
+  <span><a href="https://github.com/debjoy-howlader/esp32-web-oscilloscope">Source code</a> · <a href="https://github.com/debjoy-howlader/esp32-web-oscilloscope/issues">Report a problem</a> · <a href="tests.html">Self-test</a></span>
+</footer>
+</main>
+<script src="js/deck.js" defer></script>
+<script>
+if (location.protocol === 'file:') document.getElementById('localNote').hidden = false;
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>

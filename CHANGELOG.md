@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.11.2 (2026-11-28), firmware 1.5.1 (unchanged)
+
+- **FFT peak label between bins.** It showed the strongest bin, so a tone between two bins read up to half a bin off and up to 1.4 dB low (user's screenshot: 6142 Hz read as 5902 Hz, −6.3 dBV). The label now works out the tone's own frequency and level from the three top bins and the known shape of the Hann window (`DSP.peakInterp`). Test board: within 0.015 bin and 0.01 dB in ETS, Normal and Hi-Res (6138 Hz now reads 6140 Hz, −5.1 dBV). It falls back to the strongest bin below 2 periods, near the noise floor, or when the top does not look like one tone. The ▼ marker sits at the corrected point, so it can float just above the drawn curve. No measurable cost (a few operations per frame).
+- **X-Y: no more false phase between channels.** The channels are read one after another (4 µs apart with DMA, 41 µs with analogRead on the test board). Y-T shifted each trace by that delay, but X-Y paired point *i* of X with point *i* of Y, so the same signal on two channels drew an ellipse. Test board, both channels on GPIO34: 9.0° of false phase at 6138 Hz with DMA, 13.8° at 914 Hz with analogRead. X-Y now interpolates each channel back to the same instant: within 1°, a thin line.
+- **X-Y: a steady point is drawn.** Two DC voltages make one point, which showed nothing (a zero-length line); it is now a dot.
+- **X-Y: a switched-off axis is named** ("X-Y: CH3 is off") instead of leaving an empty grid.
+- Self-test: 46 checks (new: peak between two bins; fallback below 2 periods).
+- Documents: user guide §6.2 and §6.9, reference §3.2 (Horizontal modes) and §3.3 (channel skew), §6 and §11 (measured), fundamentals §18.3 and §18.4.
+
 ## 1.11.1 (2026-11-28), firmware 1.5.1 (unchanged)
 
 The FFT was tested in depth on the test board (GPIO25 → 1 kΩ → GPIO34, about 140 captures, every spectrum checked against an independent FFT and against theory: reference §11, "FFT (measured)"). The arithmetic was right; these were not:
@@ -11,7 +20,7 @@ The FFT was tested in depth on the test board (GPIO25 → 1 kΩ → GPIO34, abou
 - **FFT top bin** (exactly half the sample rate) read 3 dB high. New self-test (44).
 
 ### Changed
-- **Peak acquire: no FFT.** Its points are min/max pairs, not samples; the spectrum of their midpoints was wrong by up to 11 dB. The pane says to use Normal or Hi-Res.
+- **Peak acquire: no FFT.** Its points are min/max pairs, not samples; the spectrum of their midpoints was wrong by up to 11 dB. The pane says so and suggests Normal.
 - **FFT warnings (⚠)** in the pane, a few words each: fewer than 2 cycles on screen (the peak frequency is then wrong: 1 kHz at 100 µs/div read 1953 Hz); only the newest 16 384 points of a longer record used; text stream thinned; Average mode (high frequencies can read low: captures are averaged point by point while the trigger moves by up to one sample).
 - FFT caption shows the samples used, not the zero-padded length. A flat signal shows "peak —" instead of "−180 dBV". Top is limited to −200 … +100 dBV.
 - **Status bar: acquire mode** (NORM, PEAK, HRES, AVG, ETS), dimmed when the setting is not in effect (Peak or Average in roll mode, ETS without DMA or while it cannot fold, any mode with a text stream); the tooltip says why.

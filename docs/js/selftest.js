@@ -255,6 +255,25 @@
     return near(sp.dbv[sp.dbv.length - 1], 0, 0.05, 'top bin level (dBV)');
   });
 
+  add('FFT', 'Peak between two bins', 'A 0.8 V-peak sine (−4.95 dBV) half way between two bins, 2014 points padded to 2048: the strongest bin alone is half a bin off and 1.3 dB low. The peak label fits the Hann window\'s lobe to the three top bins (1.11.2) and must give the tone itself.', () => {
+    const n = 2014, fs = 1.007e6, df = fs / 2048, f0 = 12.5 * df;
+    const y = new Float64Array(n); for (let i = 0; i < n; i++) y[i] = 1.6 + 0.8 * Math.sin(2 * Math.PI * f0 * i / fs + 0.3);
+    const sp = DSP.spectrum(y, 0, n, 1 / fs);
+    let k = 2; for (let i = 3; i < sp.dbv.length; i++) if (sp.dbv[i] > sp.dbv[k]) k = i;
+    const p = DSP.peakInterp(sp, k);
+    if (!p.interp) throw new Error('fell back to the single bin');
+    near(p.f, f0, 0.01 * df, 'peak frequency (Hz)');
+    return near(p.db, 20 * Math.log10(0.8 / Math.SQRT2), 0.05, 'peak level (dBV)');
+  });
+  add('FFT', 'Peak too close to 0 Hz', 'With fewer than 2 cycles in the window the mirror image at −f overlaps the peak, so the lobe fit would be wrong: the label must fall back to the strongest bin.', () => {
+    const n = 1000, fs = 1000, f0 = 1.5;
+    const y = new Float64Array(n); for (let i = 0; i < n; i++) y[i] = Math.sin(2 * Math.PI * f0 * i / fs);
+    const sp = DSP.spectrum(y, 0, n, 1 / fs);
+    const p = DSP.peakInterp(sp, 2);
+    if (p.interp) throw new Error('interpolated a peak below 2 cycles');
+    return near(p.f, 2 * sp.df, 1e-9, 'frequency = strongest bin (Hz)');
+  });
+
   // ================================================================ math language
   const PI = Math.PI;
   const MATH_CASES = [

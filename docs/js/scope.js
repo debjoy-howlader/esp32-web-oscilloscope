@@ -1090,15 +1090,35 @@
     const { x0, y0, s } = xyBox(p), d = s / 8;
     const dx = divOf(ix), px = posOf(ix), dy = divOf(iy), py = posOf(iy);
     const X = v => x0 + s / 2 + (v / dx + px) * d, Y = v => y0 + s / 2 - (v / dy + py) * d;
+    // Channels are read one after another (skew apart). Y-T draws each channel shifted by its slot's delay; X-Y pairs
+    // point i of X with point i of Y, so without a correction the same signal on two channels drew an ellipse
+    // (360° × f × skew of false phase: 8.8° at 6 kHz with DMA). Each channel is interpolated back to slot 0's
+    // time, the time math channels and the Y-T axis use (1.11.2).
+    const rec = P.rec;
+    const lagOf = id => { const x = idInfo(id); return (x.kind === 'ch' && rec.kind === 'block' && rec.slotOf && rec.slotOf[x.i] > 0 && rec.dt > 0) ? rec.slotOf[x.i] * rec.skew / rec.dt : 0; };
+    const at = (arr, i, o) => {
+      if (!o) return arr[i];
+      const j = i + o, j0 = Math.floor(j), f = j - j0;       // reading j0 + f was taken at slot 0's point i
+      if (j0 < P.i0 || j0 + 1 >= P.i1) return NaN;
+      return arr[j0] + (arr[j0 + 1] - arr[j0]) * f;
+    };
+    const ox = -lagOf(ix), oy = -lagOf(iy);
     g.strokeStyle = g.fillStyle = SC.xy;
-    if (S.disp.draw === 'dots') { for (let i = P.i0; i < P.i1; i++) if (ax[i] === ax[i] && ay[i] === ay[i]) g.fillRect(X(ax[i]) - 1, Y(ay[i]) - 1, 2, 2); return; }
-    g.beginPath(); let pen = false;
+    if (S.disp.draw === 'dots') {
+      for (let i = P.i0; i < P.i1; i++) { const a = at(ax, i, ox), b = at(ay, i, oy); if (a === a && b === b) g.fillRect(X(a) - 1, Y(b) - 1, 2, 2); }
+      return;
+    }
+    g.beginPath(); let pen = false, xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity;
     for (let i = P.i0; i < P.i1; i++) {
-      const a = ax[i], b = ay[i];
+      const a = at(ax, i, ox), b = at(ay, i, oy);
       if (!(a === a && b === b)) { pen = false; continue; }
-      if (pen) g.lineTo(X(a), Y(b)); else { g.moveTo(X(a), Y(b)); pen = true; }
+      const u = X(a), v = Y(b);
+      if (u < xmin) xmin = u; if (u > xmax) xmax = u; if (v < ymin) ymin = v; if (v > ymax) ymax = v;
+      if (pen) g.lineTo(u, v); else { g.moveTo(u, v); pen = true; }
     }
     g.stroke();
+    // two steady voltages make a single point: a zero-length line is invisible, so draw it as a dot
+    if (xmax - xmin < 1 && ymax - ymin < 1 && xmax >= xmin) { g.beginPath(); g.arc((xmin + xmax) / 2, (ymin + ymax) / 2, Math.max(2, S.disp.width + 1), 0, 2 * Math.PI); g.fill(); }
   }
   function spectrumData() {
     const P = RT.P; if (!P) return null;
@@ -1145,7 +1165,9 @@
     g.stroke();
     let kp = 2;
     for (let k = 3; k <= kmax; k++) if (sp.dbv[k] > sp.dbv[kp]) kp = k;
-    RT.specPeak = { f: kp * sp.df, db: sp.dbv[kp], x: X(kp * sp.df), y: Y(sp.dbv[kp]), fmax, top, dbd, flat: sp.dbv[kp] < -150 };
+    // label: the tone's frequency and level between the bins when the peak has the shape of one tone (1.11.2)
+    const pk = DSP.peakInterp(sp, kp);
+    RT.specPeak = { f: pk.f, db: pk.db, interp: pk.interp, kp, x: X(pk.f), y: Y(pk.db), fmax, top, dbd, flat: sp.dbv[kp] < -150 };
     // warnings: things that make the readings unreliable without being visible in the spectrum itself
     const nt = RT.specNotes;
     // too few cycles: the strongest line is below the lowest bin searched (bin 1 about as high as the peak), or
@@ -1279,6 +1301,12 @@
         g.fillStyle = SC.label; g.textAlign = 'left'; g.textBaseline = 'top';
         const [ix, iy] = S.disp.xy;
         ltext(g, `X: ${ix} ${fmtU(divOf(ix), unitOf(ix), 3, true)}/div   Y: ${iy} ${fmtU(divOf(iy), unitOf(iy), 3, true)}/div`, p.x + 6, p.y + 6);
+        // an axis without data (a switched-off channel, a math formula with an error) left an empty grid (1.11.2)
+        const miss = RT.P ? [ix, iy].filter(id => !arrOf(id)) : [];
+        if (miss.length) {
+          g.fillStyle = SC.msg; g.textAlign = 'center'; g.textBaseline = 'middle';
+          ltext(g, 'X-Y: ' + [...new Set(miss)].map(id => idInfo(id).kind === 'ch' ? `${id} is off` : `no data from ${id}`).join(', '), p.x + p.w / 2, p.y + p.h / 2);
+        }
       }
     }
     drawCursors(panes);

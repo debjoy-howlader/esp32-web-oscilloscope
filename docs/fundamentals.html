@@ -110,7 +110,7 @@
   <a href="#glossary">21. Glossary</a>
 </details></div>
 <h1>Oscilloscope fundamentals</h1>
-<p class="lead">The ideas behind every control of a digital oscilloscope: what it measures, how it turns a voltage into a picture, and where each of its limits comes from. Every idea is shown on this ESP32 Web Oscilloscope, most of them with real measurements from a test board. Version 1.11.0.</p>
+<p class="lead">The ideas behind every control of a digital oscilloscope: what it measures, how it turns a voltage into a picture, and where each of its limits comes from. Every idea is shown on this ESP32 Web Oscilloscope, most of them with real measurements from a test board. Version 1.11.2.</p>
 
 <div class="note">
 <p><b>Who this page is for.</b> Anyone who wants to understand what they see on a scope screen, including complete beginners. It assumes you know what a voltage is and roughly what a resistor and a capacitor do. Nothing else. Ideas come in order, and later chapters lean on earlier ones, so if you are new, read from the top. If you already know scopes, the contents on the left let you jump to any topic.</p>
@@ -1642,7 +1642,7 @@
 </table></div>
 <p>On a bench scope the input bandwidth is the lowest of the three, by design. On this scope it is the highest, which is why aliasing deserves so much attention here. Equivalent-time sampling (<a href="#ets">chapter 13</a>) gets around the shape limit for repeating signals, but not around the Nyquist limit.</p>
 
-<div class="try"><p><b>Try it.</b> Generator: Square, 1 000 Hz. Acquire: Normal, Memory: 1000. Starting at 500 µs/div, slow the time base one step at a time and watch Sa and the Frequency reading. Somewhere below 2 kSa/s the picture becomes a slow false wave or a flat line at a wrong level. Change time/div by one step: the false wave changes. Switch to Hi-Res: it disappears. (This is verification test <a href="verify.html#d5">D5</a>.)</p></div>
+<div class="try"><p><b>Try it.</b> Generator: Square, 1 000 Hz. Acquire: Normal, Memory: 1000; Horizontal: Y-T, Auto roll off (roll mode draws fast content as a band instead). Starting at 500 µs/div, slow the time base one step at a time and watch Sa and the Frequency reading. Somewhere below 2 kSa/s the picture becomes a slow false wave or a flat line at a wrong level. Change time/div by one step: the false wave changes. Switch to Hi-Res: it disappears. (This is verification test <a href="verify.html#d5">D5</a>.)</p></div>
 
 <div class="note"><p><b>Key points</b></p><ul>
 <li>A sample rate f<sub>s</sub> can only show frequencies below f<sub>s</sub>/2 (the Nyquist frequency).</li>
@@ -4840,7 +4840,7 @@ time covered = 10 divisions × time/div          (the screen time)</span>
 <li><b>Slow updates</b> (1–2 per second) and only with the DMA engine. Time bases faster than 5 µs/div (down to 50 ns/div) are available only in ETS.</li>
 </ul>
 
-<div class="try"><p><b>Try it.</b> Generator: Square, 30 901 Hz. CH1 only, trigger CH1 ↑ 1.65 V. Acquire Normal, 5 µs/div, Draw: Dots, add the measurement Rise. Then Acquire: <b>ETS</b>. Watch the dots fill in, then step the time base down to 100 ns/div and watch Sa climb and the edge appear (Rise ≈ 30 ns instead of "3.2 µs"). Set the generator to exactly 10 000 Hz and read the status chip. Then try Generator: Sine, 50 000 Hz in Normal and ETS.</p></div>
+<div class="try"><p><b>Try it.</b> Generator: Square, 30 901 Hz. CH1 only, trigger CH1 ↑ 1.65 V. Acquire Normal, 5 µs/div, Draw: Dots, add the measurement Rise. Then Acquire: <b>ETS</b>. Watch the dots fill in, then step the time base down to 100 ns/div and watch Sa climb and the edge appear (Rise ≈ 30 ns instead of "3.2 µs"). Set the generator to exactly 10 000 Hz and read the trigger status (the second badge above the screen). Then try Generator: Sine, 50 000 Hz in Normal and ETS.</p></div>
 
 <div class="note"><p><b>Key points</b></p><ul>
 <li>ETS builds one period of a repeating signal from readings of many periods ("folding").</li>
@@ -5568,7 +5568,7 @@ time covered = 10 divisions × time/div          (the screen time)</span>
 <h3 id="fft-res">18.3 Resolution and windows</h3>
 <ul>
 <li><b>Frequency resolution.</b> The FFT divides the frequency range into equal bins of width Δf = sample rate ÷ number of samples. More samples on screen (a slower time base at the same sample rate, or more memory) give finer resolution. To separate two frequencies 10 Hz apart you need at least 0.1 s of signal.</li>
-<li><b>Windowing.</b> The FFT assumes that the piece of signal it gets repeats forever. If the screen does not contain a whole number of periods, the join between the end and the start is a jump, and that jump spreads energy into neighbouring frequencies ("leakage"). To reduce it, the samples are first multiplied by a smooth bell-shaped curve (a Hann window) that fades the ends to zero. The price: each line becomes a few bins wide, and a sine that falls between two bins reads up to 1.4 dB low.</li>
+<li><b>Windowing.</b> The FFT assumes that the piece of signal it gets repeats forever. If the screen does not contain a whole number of periods, the join between the end and the start is a jump, and that jump spreads energy into neighbouring frequencies ("leakage"). To reduce it, the samples are first multiplied by a smooth bell-shaped curve (a Hann window) that fades the ends to zero. The price: each line becomes a few bins wide, and a sine that falls between two bins reads up to 1.4 dB low. Because the window's bell shape is known exactly, the height ratio of the three top bins tells where between them the tone really is and how tall it really is: the scope's <b>peak</b> label uses this, so it reads the tone itself rather than the nearest bin.</li>
 </ul>
 
 <h3 id="fft-traps">18.4 When the spectrum misleads</h3>
@@ -5577,7 +5577,7 @@ time covered = 10 divisions × time/div          (the screen time)</span>
 <li><b>Aliases.</b> There is no filter before the ADC (<a href="#alias">chapter 8</a>), so anything above half the sample rate is folded back below it and looks exactly like a real line. A square wave has harmonics far above that. If the number of samples per period is a whole number, every folded harmonic lands on top of a real one and the spectrum looks deceptively clean; otherwise the folded ones fall between the harmonics as extra "spurs". Test: change the time base. Real lines stay at the same frequency; aliases move.</li>
 <li><b>Too few periods.</b> With fewer than about 2 periods on screen the FFT cannot tell the frequency (resolution = 1 ÷ the time on screen). The pane warns.</li>
 <li><b>The acquire mode.</b> Normal gives the samples themselves: use it for numbers. Hi-Res averages within each point, which is a filter, so high frequencies read lower (<a href="#modes-hires">12.3</a>). Average combines captures that start at slightly different places relative to the signal (the trigger moves by up to one sample), so it smooths edges and lowers the high harmonics too (on the test board the 9th harmonic of 1 kHz by about 4–5 dB at 10 ms/div) (<a href="#modes-avg">12.4</a>). Peak stores the minimum and maximum of each stretch, not samples, so it has no spectrum at all. ETS rebuilds one period on a fine time grid, so it shows harmonics far above 125 kHz; but when it is <i>locked</i> (<a href="#ets-lock">13.5</a>) on an odd number of samples per period, the samples fold odd harmonics onto even ones, and a square wave seems to have even harmonics it does not have.</li>
-<li><b>Between bins.</b> A sine that falls between two bins reads up to 1.4 dB low (the window's price). Read levels to about ±1.5 dB, frequencies to half a bin.</li>
+<li><b>Between bins.</b> A sine that falls between two bins reads up to 1.4 dB low (the window's price). The peak label corrects this for the strongest line when it is a single clean tone; for the other lines, read levels to about ±1.5 dB and frequencies to half a bin.</li>
 </ul>
 
 <h3 id="fft-use">18.5 What the spectrum is good for</h3>

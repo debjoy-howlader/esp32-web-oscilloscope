@@ -472,8 +472,8 @@
 <li>Connect. Scope tab: CH1 on, <b>CH2 off</b>. Gen: Square, <b>30 901 Hz</b>, 50 %. Trig/Acq: source CH1, ↑ Rise, level 1.65 V, Auto. Measure: add CH1 <b>Rise 10–90 %</b>.</li>
 <li>Acquire <b>Normal</b>, Time/div 5 µs: note Rise and Sa.</li>
 <li>Acquire <b>ETS</b>. Wait 3 s. Note the Acquire line (period, points per period, step) and Rise. Then Time/div <b>100 ns</b>: note Sa and Rise.</li>
-<li>Gen <b>10 000 Hz</b> exactly: look at the status chip. Then 10 013 Hz.</li>
-<li>Trigger level <b>3.30 V</b>: look at the status chip. Back to 1.65 V.</li>
+<li>Gen <b>10 000 Hz</b> exactly: look at the trigger status (second badge). Then 10 013 Hz.</li>
+<li>Trigger level <b>3.30 V</b>: look at the trigger status again. Back to 1.65 V.</li>
 <li>Acquire back to Normal.</li>
 </ol>
 <div class="pass"><p><b>Pass:</b> Normal: Rise ≈ 3.2 µs at 250 kSa/s. ETS: period 32.36 µs (30.90 kHz), steps of a few ns to tens of ns (test board: 10.5 ns, "94.9 MSa/s ETS"), Rise 20–45 ns (test board 27–32 ns = 2.2 × 1 kΩ × 14 pF). 10 000 Hz: <b>ETS: locked, little gain</b>; 10 013 Hz clears it. Level 3.30 V: <b>ETS: level outside</b>. Back in Normal the time base returns to 5 µs/div. Optional: with 10 kΩ instead of 1 kΩ, Rise grows to ≈ 0.24 µs (test board: 237–242 ns, about 2.2 × 10 kΩ × 11 pF).</p></div>
@@ -659,7 +659,7 @@
 <tr><td>G5</td><td>Rebuilt sine (M1) vs CH1: Freq, Pk-Pk; 60° lead</td><td>equal; peaks 1/6 period earlier</td><td class="blank"></td><td class="blank"></td></tr>
 <tr><td>H1</td><td>τ (probe example)</td><td>≈ 10 s</td><td class="blank"></td><td class="blank"></td></tr>
 </table></div>
-<p class="lead" style="margin-top:40px;font-size:14px">ESP32 Web Oscilloscope v1.11.1 · verification guide 2.2.0</p>
+<p class="lead" style="margin-top:40px;font-size:14px">ESP32 Web Oscilloscope v1.11.2 · verification guide 2.2.0</p>
 
 </main>
 

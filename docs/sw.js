@@ -1,7 +1,7 @@
 // ESP32 Web Oscilloscope service worker: keeps a copy of the site so the scope works offline once installed.
 // Strategy: answer from the cache at once, and refresh the cached copy from the network in the background
 // (the next visit then shows the new version). Bump VERSION with every release so old caches are dropped.
-const VERSION = 'esp32-scope-1.11.1';
+const VERSION = 'esp32-scope-1.11.2';
 const CORE = [
   './', 'index.html', 'scope.html', 'manual.html', 'fundamentals.html', 'reference.html', 'verify.html', 'tests.html',
   'css/doc.css', 'css/home.css', 'css/scope.css', 'js/dsp.js', 'js/scope.js', 'js/vdso.js', 'js/selftest.js',

@@ -515,6 +515,36 @@
     }
     return { df: 1 / (N * dt), dbv, N, n };
   };
+  // Hann window's main lobe, normalised to 1 at the centre: |W(x)| for a tone x natural bins (1 / (n·dt)) away
+  DSP.hannLobe = function (x) {
+    x = Math.abs(x);
+    if (x < 1e-9) return 1;
+    if (Math.abs(x - 1) < 1e-6) return 0.5;
+    return Math.abs(Math.sin(Math.PI * x) / (Math.PI * x * (1 - x * x)));
+  };
+  // Peak between bins (1.11.2). sp from DSP.spectrum, k = the strongest bin. A single clean tone between two bins
+  // makes the bins on either side of k unequal; the Hann lobe shape says where the tone must be for exactly that
+  // ratio (offset d in bins, |d| <= 0.5) and how much bin k is below the tone's true level (up to 1.42 dB without
+  // zero padding). Zero padding (N > n) packs the bins closer than the window's natural bin: q = n / N converts.
+  // Falls back to bin k itself (interp: false) when the shape does not fit one tone: too close to 0 Hz (the
+  // mirror image at -f leaks in), at the ends, near the noise floor, or when bin k does not match the fit.
+  DSP.peakInterp = function (sp, k) {
+    const dbv = sp.dbv, plain = { f: k * sp.df, db: dbv[k], d: 0, interp: false };
+    const q = sp.n / sp.N;
+    if (!(k >= 2 && k < dbv.length - 1) || k * q < 2) return plain;
+    const lo = dbv[k - 1], mid = dbv[k], hi = dbv[k + 1];
+    if (!(mid > -150 && lo > -150 && hi > -150) || lo > mid || hi > mid) return plain;
+    const L = Math.LN10 / 20, target = (hi - lo) * L;              // ln(|X[k+1]| / |X[k-1]|)
+    const W = DSP.hannLobe, g = d => Math.log(W((1 - d) * q)) - Math.log(W((1 + d) * q)) - target;
+    let a = -0.5, b = 0.5;
+    if (g(a) > 0 || g(b) < 0) return plain;                         // ratio outside what one tone can give
+    for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (g(m) > 0) b = m; else a = m; }
+    const d = (a + b) / 2;
+    // check: bin k against the stronger neighbour must also fit the same tone (else two tones or noise)
+    const nb = d >= 0 ? hi : lo, pred = 20 * Math.log10(W(d * q) / W((1 - Math.abs(d)) * q));
+    if (Math.abs((mid - nb) - pred) > 2) return plain;
+    return { f: (k + d) * sp.df, db: mid - 20 * Math.log10(W(d * q)), d, interp: true };
+  };
 
   // ---------- math expression compiler ----------
   const MATH_FN = ['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'sinh', 'cosh', 'tanh', 'exp', 'log', 'log10', 'log2',

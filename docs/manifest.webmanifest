@@ -1,5 +1,5 @@
 {
-  "name": "ESP32 Scope",
+  "name": "ESP32 Web Oscilloscope",
   "short_name": "ESP32 Scope",
   "description": "A four-channel oscilloscope for the ESP32 that runs in the browser.",
   "start_url": "scope.html",

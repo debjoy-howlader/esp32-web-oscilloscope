@@ -1,5 +1,5 @@
 {
-  "name": "ESP32 Scope firmware (ESP32-DSO)",
+  "name": "ESP32 Web Oscilloscope firmware (ESP32-DSO)",
   "version": "1.5.1",
   "new_install_prompt_erase": true,
   "builds": [

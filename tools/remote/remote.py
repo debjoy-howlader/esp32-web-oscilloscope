@@ -1,4 +1,4 @@
-"""ESP32 Scope remote harness: runs the real scope app in an automated browser and operates its controls.
+"""ESP32 Web Oscilloscope remote harness: runs the real scope app in an automated browser and operates its controls.
 
     python remote.py                 daemon: open the app, connect to the board, then run command files
     python remote.py --script x.json run one command file and exit
@@ -730,7 +730,7 @@ def setup(browser):
 
 
 def main():
-    ap = argparse.ArgumentParser(description='ESP32 Scope remote harness')
+    ap = argparse.ArgumentParser(description='ESP32 Web Oscilloscope remote harness')
     ap.add_argument('--setup', action='store_true', help='install playwright + pyserial and check the browser, then exit')
     ap.add_argument('--app', help='path of scope.html (default: found automatically)')
     ap.add_argument('--port', help='serial port (default: first ESP32-looking USB serial port)')

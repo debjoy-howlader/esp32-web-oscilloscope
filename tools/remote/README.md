@@ -39,7 +39,7 @@ python remote.py --sim            # no hardware: the app's virtual board (needs 
 Options: `--port COM5`, `--app path/scope.html` (default: `../../scope.html` or `../../docs/scope.html`, or the newest
 `../esp32-scope-v*/esp32-scope/scope.html`), `--headless`, `--browser`, `--width/--height` (initial window size; the
 page follows the window like a normal browser window, so it can be resized or maximised), `--no-connect`.
-The window is titled "[Automated test] ESP32 Scope". Leave it alone while tests run; closing it stops the harness.
+The window is titled "[Automated test] The scope · ESP32 Web Oscilloscope". Leave it alone while tests run; closing it stops the harness.
 
 `status.json` is rewritten every second (connection, frame rate, acquisitions, last command).
 `remote-log.txt` keeps the harness log.

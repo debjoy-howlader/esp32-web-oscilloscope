@@ -1,4 +1,4 @@
-/* ESP32 Scope remote harness — simulated board on stdin/stdout (for testing the harness without hardware).
+/* ESP32 Web Oscilloscope remote harness — simulated board on stdin/stdout (for testing the harness without hardware).
  * Runs the app's own virtual ESP32-DSO (js/vdso.js) in Node: command lines arrive on stdin, binary frames go to
  * stdout. remote.py --sim starts it. Usage: node vdso-sim.js [path/to/js]
  */

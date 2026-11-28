@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.11.1 (2026-11-28), firmware 1.5.1 (unchanged)
+
+The FFT was tested in depth on the test board (GPIO25 → 1 kΩ → GPIO34, about 140 captures, every spectrum checked against an independent FFT and against theory: reference §11, "FFT (measured)"). The arithmetic was right; these were not:
+
+### Fixed
+- **Labels readable over traces.** Axis labels (volts, time, dB, frequency), the FFT caption and peak text, the X-Y label: each is drawn on a patch of the screen colour. Before, grey text over a dense trace was unreadable (contrast down to 1.0–1.6 on several themes and colours).
+- **Stale FFT readout.** With the FFT source switched off or a formula error, the previous peak and its marker stayed on screen. Now the pane says why it is empty.
+- **ETS: false even harmonics in the spectrum.** A period of exactly R readings (locked) now uses R bins, not R + 1 (one interpolated bin distorted the shape: 1000 Hz at 2 ms/div, 2nd harmonic −41.7 → −86 dBV). Otherwise the bin count is even: with an odd count a square wave's odd harmonics folded onto even ones (10 013 Hz at 2 ms/div, 25 bins: −41 / −35 / −31 dBV → −47 dBV with 26). Checked at 12 frequencies from 300 Hz to 37 kHz.
+- **FFT top bin** (exactly half the sample rate) read 3 dB high. New self-test (44).
+
+### Changed
+- **Peak acquire: no FFT.** Its points are min/max pairs, not samples; the spectrum of their midpoints was wrong by up to 11 dB. The pane says to use Normal or Hi-Res.
+- **FFT warnings (⚠)** in the pane, a few words each: fewer than 2 cycles on screen (the peak frequency is then wrong: 1 kHz at 100 µs/div read 1953 Hz); only the newest 16 384 points of a longer record used; text stream thinned; Average mode (high frequencies can read low: captures are averaged point by point while the trigger moves by up to one sample).
+- FFT caption shows the samples used, not the zero-padded length. A flat signal shows "peak —" instead of "−180 dBV". Top is limited to −200 … +100 dBV.
+- **Status bar: acquire mode** (NORM, PEAK, HRES, AVG, ETS), dimmed when the setting is not in effect (Peak or Average in roll mode, ETS without DMA or while it cannot fold, any mode with a text stream); the tooltip says why.
+- **Name: ESP32 Web Oscilloscope** everywhere (scope header, installed-app name, firmware installer, document headings and footers, harness), matching the repository and the page titles. The installed app's icon label stays "ESP32 Scope" (long labels get cut off).
+
+### Documents
+- User guide §6.9 FFT: which mode to use and what the warnings mean. Reference §6 (FFT details, peak and warnings), §7 (ETS bin rule), §11 new "FFT (measured)" table. Fundamentals new §18.4 "When the spectrum misleads" (aliases, too few periods, acquire modes, scalloping).
+
 ## Website (2026-11-28), no new release
 
 Changes to the published site only: the scope, the firmware (1.5.1) and the release zip (1.11.0) are unchanged, so the version stays 1.11.0 and the service-worker cache name is unchanged (the site refreshes itself on the next visit).

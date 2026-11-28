@@ -1,4 +1,4 @@
-/* ESP32 Scope — signal processing core (no DOM, testable in Node).
+/* ESP32 Web Oscilloscope — signal processing core (no DOM, testable in Node).
  * Contents: formatting, 1-2-5 steps, CRC16, framed/text stream parser,
  * sample ring buffer, trigger search, measurements, derivative/integral,
  * moving average, FFT, and the math-expression compiler.
@@ -508,9 +508,9 @@
     DSP.fft(re, im);
     const half = N >> 1, dbv = new Float32Array(half + 1);
     for (let k = 0; k <= half; k++) {
-      let a = Math.hypot(re[k], im[k]) * (k === 0 ? 1 : 2) / wsum;   // peak amplitude
+      let a = Math.hypot(re[k], im[k]) * (k === 0 || k === half ? 1 : 2) / wsum;   // peak amplitude (DC and Nyquist bins are not doubled)
       if (k === 0) a = Math.abs(mean);                                // show true DC level
-      const rms = k === 0 ? a : a / Math.SQRT2;
+      const rms = k === 0 || k === half ? a : a / Math.SQRT2;        // a line at fs/2 is sampled as ±a: its RMS is a
       dbv[k] = 20 * Math.log10(Math.max(rms, 1e-9));
     }
     return { df: 1 / (N * dt), dbv, N, n };

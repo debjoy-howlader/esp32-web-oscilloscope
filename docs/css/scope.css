@@ -1,4 +1,4 @@
-/* ESP32 Scope — styling. Two independent theme settings:
+/* ESP32 Web Oscilloscope — styling. Two independent theme settings:
      html[data-body]   = everything outside the screen area (top bar, control panel)
      html[data-screen] = the screen area (status bar, waveform, channel chips, measurements)
    Themes change colours only, never layout or behaviour. Channel colours (--ch1…--ch4, --m1…--m4) belong to the
@@ -193,6 +193,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 6px var(--panelW, 36
 .badge.roll { background: #2d7ff9; color: #fff; border-color: #2d7ff9; }
 .badge.trig { color: var(--acc); border-color: var(--acc); }
 .badge.wait { color: #e09400; border-color: #b07a10; }
+.badge.acq { min-width: 3.4em; text-align: center; }
+.badge.off { opacity: .45; }
 
 #screen { position: relative; background: var(--s-bg); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; min-height: 260px; }
 #screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }

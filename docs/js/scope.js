@@ -1,4 +1,4 @@
-/* ESP32 Scope — application: sources, acquisition, trigger, display, controls. */
+/* ESP32 Web Oscilloscope — application: sources, acquisition, trigger, display, controls. */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -454,10 +454,20 @@
     const V = RT.etsView;
     if (V && V.key === key) { RT.rec = V.rec; RT.trigState = V.state; RT.note = V.note; RT.noteTip = V.tip; return; }
     const n = b.n, T = E.P * E.dt, screen = 10 * tdiv;
-    // about 2000 points across the screen, at least as fine as the real samples, at most one bin per 4
-    // samples, and never finer than the samples actually fill
-    const want = Math.max(4, Math.min(Math.floor(n / 4), Math.max(Math.ceil(E.P), Math.round(2000 * T / screen))));
-    const { B, fill } = DSP.etsBins(n, E.P, want, E.cyc);
+    // Locked on a whole number R of samples per period (phases drift less than half a step over the record):
+    // the samples sit on exactly R places, so use R bins = the real samples (R + 1 bins would leave one
+    // interpolated bin and distort the shape). Otherwise keep the bin count even: an odd count folds the
+    // signal's odd harmonics onto even ones (false even harmonics in the FFT, e.g. 25 bins per period).
+    const R = Math.round(E.P), whole = R >= 4 && 4 * R <= n && Math.abs(E.P - R) * n / E.P < 0.5;
+    let B, fill;
+    if (whole) { B = R; fill = DSP.etsCoverage(n, E.P, B, 0, E.cyc); }
+    else {
+      // about 2000 points across the screen, at least as fine as the real samples, at most one bin per 4
+      // samples, and never finer than the samples actually fill
+      const want = Math.max(4, Math.min(Math.floor(n / 4), Math.max(Math.ceil(E.P), Math.round(2000 * T / screen))));
+      ({ B, fill } = DSP.etsBins(n, E.P, want + (want & 1), E.cyc));
+      if (B & 1) { B--; fill = DSP.etsCoverage(n, E.P, B, 0, E.cyc); }
+    }
     const offOf = c => (E.slotOf[c] > 0 ? E.slotOf[c] * E.skew / E.dt : 0);
     const src = DSP.etsFold(E.raw[E.srcCh], n, E.P, B, offOf(E.srcCh), E.cyc);
     const ph0 = DSP.etsAlign(src.v, B, E.lvl, E.falling);
@@ -1093,9 +1103,11 @@
   function spectrumData() {
     const P = RT.P; if (!P) return null;
     const y = arrOf(S.fft.src); if (!y) return null;
-    let i0 = P.i0, i1 = P.i1, dt = P.rec.dt, arr = y;
+    let i0 = P.i0, i1 = P.i1, dt = P.rec.dt, arr = y, thin = false;
+    const total = i1 - i0;
     if (!P.rec.uniform) {                      // resample text streams to a uniform grid
       const n = i1 - i0; if (n < 16) return null;
+      thin = n > 16384;
       const t0 = P.t[i0], t1 = P.t[i1 - 1], N = Math.min(16384, n);
       dt = (t1 - t0) / (N - 1); arr = new Float64Array(N);
       let j = i0;
@@ -1107,11 +1119,17 @@
       }
       i0 = 0; i1 = N;
     }
-    return DSP.spectrum(arr, i0, i1, dt);
+    const sp = DSP.spectrum(arr, i0, i1, dt);
+    if (sp) { sp.total = total; sp.thin = thin; }
+    return sp;
   }
   function drawFFT(g, p) {
+    RT.fftWhy = ''; RT.specNotes = [];
+    // Peak mode: each point is the min and max of a stretch of samples, not a sample, so no spectrum can
+    // be computed from it (the midpoint of the pairs gave levels off by up to 11 dB on the board)
+    if (RT.P && RT.P.rec.peak) { RT.spec = null; RT.specPeak = null; RT.fftWhy = 'peak'; return; }
     const sp = spectrumData(); RT.spec = sp;
-    if (!sp) return;
+    if (!sp) { RT.specPeak = null; RT.fftWhy = 'none'; return; }
     const fmax = (sp.df * (sp.dbv.length - 1)) / S.fft.span, top = S.fft.top, dbd = +S.fft.dbdiv;
     const X = f => p.x + f / fmax * p.w, Y = db => p.y + (top - db) / (dbd * 8) * p.h;
     g.strokeStyle = colorOf(S.fft.src); g.lineWidth = 1.2;
@@ -1127,7 +1145,15 @@
     g.stroke();
     let kp = 2;
     for (let k = 3; k <= kmax; k++) if (sp.dbv[k] > sp.dbv[kp]) kp = k;
-    RT.specPeak = { f: kp * sp.df, db: sp.dbv[kp], x: X(kp * sp.df), y: Y(sp.dbv[kp]), fmax, top, dbd };
+    RT.specPeak = { f: kp * sp.df, db: sp.dbv[kp], x: X(kp * sp.df), y: Y(sp.dbv[kp]), fmax, top, dbd, flat: sp.dbv[kp] < -150 };
+    // warnings: things that make the readings unreliable without being visible in the spectrum itself
+    const nt = RT.specNotes;
+    // too few cycles: the strongest line is below the lowest bin searched (bin 1 about as high as the peak), or
+    // the peak itself completes less than 1.5 cycles in the window
+    if (!RT.specPeak.flat && (sp.dbv[1] >= sp.dbv[kp] - 3 || kp * sp.n / sp.N < 1.5)) nt.push('<2 cycles: frequency unreliable');
+    if (sp.thin) nt.push(`thinned to ${sp.n} pts, no filter`);
+    else if (sp.n < sp.total) nt.push(`last ${sp.n} of ${sp.total} pts only`);
+    if (S.acq.mode === 'avg') nt.push('Avg: highs may read low');
   }
   function tag(g, x, y, text, col, align) {
     g.font = '600 11px ui-monospace, Consolas, monospace';
@@ -1138,6 +1164,16 @@
     g.fill();
     g.fillStyle = inkOf(col); g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText(text, bx + 4, y + 0.5);
     return w;
+  }
+  // Text with a screen-coloured backing, so labels stay readable over a busy trace (uses the current font,
+  // fillStyle, textAlign and textBaseline)
+  function ltext(g, text, x, y) {
+    const w = g.measureText(text).width, h = 13, a = g.textAlign, b = g.textBaseline;
+    const x0 = (a === 'center' ? x - w / 2 : a === 'right' || a === 'end' ? x - w : x) - 2;
+    const y0 = b === 'top' || b === 'hanging' ? y - 1 : b === 'bottom' || b === 'alphabetic' || b === 'ideographic' ? y - h + 1 : y - h / 2;
+    const fs = g.fillStyle;
+    g.globalAlpha = 0.9; g.fillStyle = SC.bg; g.fillRect(x0, y0, w + 4, h); g.globalAlpha = 1;
+    g.fillStyle = fs; g.fillText(text, x, y);
   }
   function drawOverlay(panes) {
     const g = gO, P = RT.P, rec = RT.rec;
@@ -1160,7 +1196,7 @@
           const every = p.w / 10 < 34 ? 5 : p.w / 10 < 64 ? 2 : 1;
           for (let i = every; i < 10; i += every) {
             const x = p.x + i * p.w / 10, tv = rec.left + i * (rec.right - rec.left) / 10;
-            g.textAlign = 'center'; g.fillText(fmt(Math.abs(tv) < 1e-15 ? 0 : tv, 's', 3), x, p.y + p.h - 2);
+            g.textAlign = 'center'; ltext(g, fmt(Math.abs(tv) < 1e-15 ? 0 : tv, 's', 3), x, p.y + p.h - 2);
           }
         }
         // event marks from ScopeProbe::mark()
@@ -1189,7 +1225,7 @@
             for (let j = 1; j < 8; j++) {
               if (j === 4 || p.h / 8 < 15 || (p.h / 8 < 26 && j % 2)) continue;
               const yy = p.y + j * p.h / 8, v = paneMap(p, id).V(yy);
-              g.fillText(fmtU(Math.abs(v) < 1e-15 ? 0 : v, unitOf(id), 3), 24, yy - 6);
+              ltext(g, fmtU(Math.abs(v) < 1e-15 ? 0 : v, unitOf(id), 3), 24, yy - 6);
             }
           }
         }
@@ -1226,18 +1262,23 @@
         const sp = RT.specPeak;
         g.fillStyle = SC.label; g.textBaseline = 'bottom'; g.textAlign = 'center';
         const ev = p.w / 10 < 50 ? 2 : 1;
-        for (let i = ev; i < 10; i += ev) g.fillText(fmt(sp.fmax * i / 10, 'Hz', 3), p.x + i * p.w / 10, p.y + p.h - 2);
+        for (let i = ev; i < 10; i += ev) ltext(g, fmt(sp.fmax * i / 10, 'Hz', 3), p.x + i * p.w / 10, p.y + p.h - 2);
         g.textAlign = 'left'; g.textBaseline = 'top';
-        for (let j = 0; j < 8; j++) g.fillText(`${sp.top - j * sp.dbd} dBV`, p.x + 4, p.y + j * p.h / 8 + 2);
+        for (let j = 0; j < 8; j++) ltext(g, `${sp.top - j * sp.dbd} dBV`, p.x + 4, p.y + j * p.h / 8 + 2);
         g.fillStyle = SC.fg; g.beginPath(); g.moveTo(sp.x, Math.max(p.y + 10, sp.y - 2)); g.lineTo(sp.x - 5, Math.max(p.y + 2, sp.y - 10)); g.lineTo(sp.x + 5, Math.max(p.y + 2, sp.y - 10)); g.fill();
         g.textAlign = 'right'; g.textBaseline = 'top';
-        g.fillText(`peak ${fmt(sp.f, 'Hz', 4)}  ${sp.db.toFixed(1)} dBV`, p.x + p.w - 6, p.y + 18);
+        ltext(g, sp.flat ? 'peak —' : `peak ${fmt(sp.f, 'Hz', 4)}  ${sp.db.toFixed(1)} dBV`, p.x + p.w - 6, p.y + 18);
+        (RT.specNotes || []).forEach((t, i) => ltext(g, '⚠ ' + t, p.x + p.w - 6, p.y + 32 + 14 * i));
         g.fillStyle = SC.label2;
-        g.fillText(`FFT ${S.fft.src} · ${RT.spec ? RT.spec.N : 0} pts · bin ${fmt(RT.spec ? RT.spec.df : NaN, 'Hz', 3)}`, p.x + p.w - 6, p.y + 4);
+        const s2 = RT.spec;
+        ltext(g, `FFT ${S.fft.src} · ${s2 ? s2.n : 0} pts · bin ${fmt(s2 ? s2.df : NaN, 'Hz', 3)}`, p.x + p.w - 6, p.y + 4);
+      } else if (p.kind === 'fft') {
+        g.fillStyle = SC.msg; g.textAlign = 'center'; g.textBaseline = 'middle';
+        ltext(g, RT.fftWhy === 'peak' ? 'No FFT in Peak mode: use Normal' : `FFT: no data from ${S.fft.src}`, p.x + p.w / 2, p.y + p.h / 2);
       } else if (p.kind === 'xy') {
         g.fillStyle = SC.label; g.textAlign = 'left'; g.textBaseline = 'top';
         const [ix, iy] = S.disp.xy;
-        g.fillText(`X: ${ix} ${fmtU(divOf(ix), unitOf(ix), 3, true)}/div   Y: ${iy} ${fmtU(divOf(iy), unitOf(iy), 3, true)}/div`, p.x + 6, p.y + 6);
+        ltext(g, `X: ${ix} ${fmtU(divOf(ix), unitOf(ix), 3, true)}/div   Y: ${iy} ${fmtU(divOf(iy), unitOf(iy), 3, true)}/div`, p.x + 6, p.y + 6);
       }
     }
     drawCursors(panes);
@@ -1332,6 +1373,19 @@
     const tEl = $('sbTrig'); tEl.textContent = TS[0] + (RT.note ? ' · ' + RT.note : '') + (trOff ? ' · CH' + (S.trig.src + 1) + ' hidden' : '');
     tEl.title = TS[1] + (RT.note && RT.noteTip ? '. ' + RT.noteTip : '') + (trOff ? `. The trigger source CH${S.trig.src + 1} is switched off: it is still sampled for the trigger but not shown, so the channels share the sample rate with it.` : '');
     tEl.className = 'badge ' + (ts === "Trig'd" ? 'trig' : ts === 'Wait' || ts === 'Auto' ? 'wait' : ts === 'Roll' ? 'roll' : '');
+    // acquire mode: 3–4 letters; dimmed when the setting is not in effect (title says what is used instead)
+    {
+      const m = S.acq.mode, el = $('sbAcq'), name = { normal: 'NORM', peak: 'PEAK', hires: 'HRES', avg: 'AVG', ets: 'ETS' }[m] || m;
+      const full = { normal: 'Normal', peak: 'Peak detect', hires: 'Hi-Res', avg: 'Average', ets: 'Equivalent-time sampling (ETS)' }[m] || m;
+      let off = '';
+      if (RT.proto && RT.proto !== 'dso') off = 'Text stream: acquire modes do not apply';
+      else if (rollActive() && m !== 'normal' && m !== 'hires') off = 'Roll mode: Normal used';
+      else if (m === 'ets' && RT.proto === 'dso' && !useDma()) off = 'ETS needs ADC = DMA: Normal used';
+      else if (m === 'ets' && RT.proto === 'dso' && !(RT.rec && RT.rec.ets)) off = 'ETS not folding now: plain record shown' + (RT.note ? ' (' + RT.note + ')' : '');
+      el.textContent = name;
+      el.title = 'Acquire: ' + full + (m === 'avg' ? ` (${RT.avgN || 0} of ${S.acq.avg} captures)` : '') + (off ? '. ' + off : '');
+      el.className = 'badge acq' + (off ? ' off' : '');
+    }
     $('sbH').textContent = fmt(S.tdiv, 's', 3, true) + '/div';
     $('sbDelay').textContent = fmt(S.hpos, 's', 3);
     const rec = RT.rec;
@@ -1826,7 +1880,7 @@
     $('chkLabels').addEventListener('change', e => { S.disp.labels = e.target.checked; changed(false); });
     $('chkFft').addEventListener('change', e => { S.fft.on = e.target.checked; RT.clearTraces = true; changed(false); });
     $('selFftSrc').addEventListener('change', e => { S.fft.src = e.target.value; changed(false); });
-    stepper('stFftTop', () => S.fft.top, d => { S.fft.top += d * S.fft.dbdiv; changed(false); }, v => `${v} dBV`);
+    stepper('stFftTop', () => S.fft.top, d => { S.fft.top = Math.max(-200, Math.min(100, S.fft.top + d * S.fft.dbdiv)); changed(false); }, v => `${v} dBV`);
     $('selFftDb').addEventListener('change', e => { S.fft.dbdiv = +e.target.value; changed(false); });
     $('selFftSpan').addEventListener('change', e => { S.fft.span = +e.target.value; changed(false); });
     // acquire

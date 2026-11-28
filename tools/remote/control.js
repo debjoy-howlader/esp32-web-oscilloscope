@@ -1,4 +1,4 @@
-/* ESP32 Scope remote harness — read side of the control interface (window.SRC).
+/* ESP32 Web Oscilloscope remote harness — read side of the control interface (window.SRC).
  * Injected before the app loads. Everything here only READS the app (window.__scope = { S, RT, DSP } and the
  * DOM); controls are operated by remote.py with real mouse and keyboard input, as a user would.
  */

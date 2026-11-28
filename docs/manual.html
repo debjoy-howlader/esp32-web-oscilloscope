@@ -69,7 +69,7 @@
 </nav>
 
 <main>
-<h1>ESP32 Scope — User guide</h1>
+<h1>ESP32 Web Oscilloscope — User guide</h1>
 <p class="lead">A browser-based oscilloscope for an ESP32 DevKit: up to four channels, triggering, measurements with statistics, cursors, math channels with derivatives and integrals, FFT, XY mode, a test-signal generator and separate body and screen colours. The version is shown at the end of this page.</p>
 
 <!-- ============================================================ 1 -->
@@ -335,7 +335,7 @@ void loop() {
 <ol class="legend">
 <li><b>Source</b>: USB serial, Demo or Log file.</li>
 <li><b>Connect</b> / Disconnect, and what is connected.</li>
-<li><b>Status bar</b>: run state, trigger state, time/div, delay, sample rate (Sa), points on screen, trigger setting, frames per second (and damaged frames, if any).</li>
+<li><b>Status bar</b>: run state, trigger state, acquire mode (<b>NORM</b>, <b>PEAK</b>, <b>HRES</b> = Hi-Res, <b>AVG</b>, <b>ETS</b>; dimmed when the setting is not in effect, for example Peak or Average in roll mode, or ETS while it cannot fold: hover over it to see why), time/div, delay, sample rate (Sa), points on screen, trigger setting, frames per second (and damaged frames, if any).</li>
 <li><b>Screen</b>: 10 × 8 divisions.</li>
 <li><b>Channel marker</b>: that channel's 0 V line. Drag it to move the trace.</li>
 <li><b>Trigger level marker</b>: drag it to set the level.</li>
@@ -501,7 +501,7 @@ void loop() {
 <tr><td><b>Persistence</b></td><td>Older traces fade slowly (Short, Long) or stay (∞): reveals jitter and rare glitches.</td></tr>
 <tr><td><b>Grid</b>, <b>Labels</b></td><td>Full grid, axes or none; axis labels.</td></tr>
 <tr><td><b>Body</b> / <b>Screen</b></td><td>Colours of the instrument and of the display, chosen separately (<a href="#themes">6.13</a>).</td></tr>
-<tr><td><b>FFT spectrum</b></td><td>Which frequencies the on-screen signal contains, in dBV (0 dBV = 1 V RMS). Top and dB/div set the scale; Span zooms in on low frequencies. More points on screen give a finer spectrum.</td></tr>
+<tr><td><b>FFT spectrum</b></td><td>Which frequencies the on-screen signal contains, in dBV (0 dBV = 1 V RMS). Top (−200 … +100 dBV) and dB/div set the scale; Span zooms in on low frequencies. More points on screen give a finer spectrum. The caption shows the source, how many samples were used (pts; they are zero-padded to a power of two for the calculation, reference §6) and the bin spacing; the peak line shows the strongest frequency in view.<br><b>For trustworthy numbers</b> use Acquire <b>Normal</b> with at least 2 periods on screen. Hi-Res lowers the high frequencies (its averaging is a filter); Average can lower them too; <b>Peak</b> has no FFT (its points are min/max pairs, not samples), and the pane says so. ETS shows frequencies above 125 kHz (<a href="fundamentals.html#ets">fundamentals §13</a>). Short warnings (⚠) in the pane: <i>&lt;2 cycles: frequency unreliable</i> (use a slower time base; with one period or less the peak frequency is wrong); <i>last 16384 of N pts only</i> (a longer record: only its newest part, the right of the screen, is analysed); <i>thinned to 16384 pts, no filter</i> (a long text stream, which can alias: narrow the time window); <i>Avg: highs may read low</i> (captures are averaged point by point while the trigger moves by up to one sample, which lowers high harmonics). <i>No FFT in Peak mode</i>; <i>FFT: no data from …</i> means the source is off, its formula has an error, or there are fewer than 16 samples. <i>peak —</i>: the signal is flat. There is no anti-alias filter: a line that moves when you change the time base is an alias, not a real frequency (<a href="fundamentals.html#fft-traps">fundamentals §18.4</a>). A sine between two bins reads up to 1.4 dB low.</td></tr>
 </table></div>
 
 <h3 id="c-g">6.10 Signal generator</h3>
@@ -580,7 +580,7 @@ void loop() {
 <tr><td>Firmware does not compile</td><td>Note the Arduino core version printed at the start of the build and the first error line. Core 2.x and 3.x are both supported; PlatformIO → Clean helps after switching platforms.</td></tr>
 <tr><td>Upload fails: "Wrong boot mode" / "Failed to connect"</td><td>Hold BOOT during "Connecting…". Close anything using the port.</td></tr>
 </table></div>
-<p class="lead" style="margin-top:40px;font-size:14px">ESP32 Scope v1.11.0 · firmware ESP32-DSO 1.5.1 · ScopeProbe 1.0</p>
+<p class="lead" style="margin-top:40px;font-size:14px">ESP32 Web Oscilloscope v1.11.1 · firmware ESP32-DSO 1.5.1 · ScopeProbe 1.0</p>
 </main>
 </div>
 </body>

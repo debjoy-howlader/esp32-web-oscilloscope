@@ -1,4 +1,4 @@
-/* ESP32 Scope documentation style: printed-instrument-manual look. Shared by manual, reference, verification guide and self-test. */
+/* ESP32 Web Oscilloscope documentation style: printed-instrument-manual look. Shared by manual, reference, verification guide and self-test. */
 :root{color-scheme:light dark;
   /* Palette: warm paper and slate ink (light) / deep navy (dark) instead of pure white and black; teal-cyan as the
      working colour (links, buttons): the complement of the scope's red, so the red app screenshots sit well on it;

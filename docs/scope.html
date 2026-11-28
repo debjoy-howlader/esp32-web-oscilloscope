@@ -37,7 +37,7 @@ try { const u = (JSON.parse(localStorage.getItem('esp32scope.v1') || '{}') || {}
 <body>
 <div id="app">
   <header id="topbar">
-    <span class="brand">ESP32<b>·</b>Scope</span>
+    <span class="brand">ESP32<b>·</b>Web Oscilloscope</span>
     <label class="lbl">Source
       <select id="srcSel" title="Where samples come from">
         <option value="serial">USB serial (ESP32)</option>
@@ -62,6 +62,7 @@ try { const u = (JSON.parse(localStorage.getItem('esp32scope.v1') || '{}') || {}
       <div id="statusBar">
         <span id="sbRun" class="badge run">RUN</span>
         <span id="sbTrig" class="badge">—</span>
+        <span id="sbAcq" class="badge acq">NORM</span>
         <span class="sb"><i>H</i><b id="sbH">1 ms/div</b></span>
         <span class="sb"><i>Delay</i><b id="sbDelay">0 s</b></span>
         <span class="sb"><i>Sa</i><b id="sbSa">—</b></span>

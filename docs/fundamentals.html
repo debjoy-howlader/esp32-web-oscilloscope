@@ -110,7 +110,7 @@
   <a href="#glossary">21. Glossary</a>
 </details></div>
 <h1>Oscilloscope fundamentals</h1>
-<p class="lead">The ideas behind every control of a digital oscilloscope: what it measures, how it turns a voltage into a picture, and where each of its limits comes from. Every idea is shown on this ESP32 Scope, most of them with real measurements from a test board. Version 1.11.0.</p>
+<p class="lead">The ideas behind every control of a digital oscilloscope: what it measures, how it turns a voltage into a picture, and where each of its limits comes from. Every idea is shown on this ESP32 Web Oscilloscope, most of them with real measurements from a test board. Version 1.11.0.</p>
 
 <div class="note">
 <p><b>Who this page is for.</b> Anyone who wants to understand what they see on a scope screen, including complete beginners. It assumes you know what a voltage is and roughly what a resistor and a capacitor do. Nothing else. Ideas come in order, and later chapters lean on earlier ones, so if you are new, read from the top. If you already know scopes, the contents on the left let you jump to any topic.</p>
@@ -200,7 +200,7 @@
 <p>The chapters of this page follow from these questions. Part 1 is about describing signals and reading the screen. Part 2 is about how a digital scope turns a voltage into numbers and what that costs. Part 3 is about the trigger, which makes a picture stand still. Part 4 is about how readings become a picture. Part 5 is about getting numbers out: measurements, cursors, maths and the frequency spectrum. Part 6 covers the signal sources and good habits.</p>
 
 <h3 id="what-this">1.2 This scope in one paragraph</h3>
-<p>The ESP32 Scope uses an ESP32 microcontroller as the measuring part and your web browser as the screen. The ESP32's built-in analogue-to-digital converter (ADC) measures up to four input pins, up to 250 000 times per second in total on the test board, with 12-bit resolution, over a range of about 0.14 to 3.15 V. The browser draws the picture and does everything a bench scope's screen and computer do: triggering details, measurements, statistics, maths channels, a spectrum display. It is slower and less accurate than a bench instrument, and it has no protection circuitry, but every idea in this page works on it exactly as on a bench scope, and its limits are a good way to learn why bench scopes are built the way they are.</p>
+<p>The ESP32 Web Oscilloscope uses an ESP32 microcontroller as the measuring part and your web browser as the screen. The ESP32's built-in analogue-to-digital converter (ADC) measures up to four input pins, up to 250 000 times per second in total on the test board, with 12-bit resolution, over a range of about 0.14 to 3.15 V. The browser draws the picture and does everything a bench scope's screen and computer do: triggering details, measurements, statistics, maths channels, a spectrum display. It is slower and less accurate than a bench instrument, and it has no protection circuitry, but every idea in this page works on it exactly as on a bench scope, and its limits are a good way to learn why bench scopes are built the way they are.</p>
 
 <div class="note"><p><b>Key points</b></p><ul>
 <li>A multimeter gives one number. A scope draws voltage against time.</li>
@@ -5571,7 +5571,16 @@ time covered = 10 divisions × time/div          (the screen time)</span>
 <li><b>Windowing.</b> The FFT assumes that the piece of signal it gets repeats forever. If the screen does not contain a whole number of periods, the join between the end and the start is a jump, and that jump spreads energy into neighbouring frequencies ("leakage"). To reduce it, the samples are first multiplied by a smooth bell-shaped curve (a Hann window) that fades the ends to zero. The price: each line becomes a few bins wide, and a sine that falls between two bins reads up to 1.4 dB low.</li>
 </ul>
 
-<h3 id="fft-use">18.4 What the spectrum is good for</h3>
+<h3 id="fft-traps">18.4 When the spectrum misleads</h3>
+<p>The FFT does its arithmetic exactly; what can go wrong is what it is given. On this scope:</p>
+<ul>
+<li><b>Aliases.</b> There is no filter before the ADC (<a href="#alias">chapter 8</a>), so anything above half the sample rate is folded back below it and looks exactly like a real line. A square wave has harmonics far above that. If the number of samples per period is a whole number, every folded harmonic lands on top of a real one and the spectrum looks deceptively clean; otherwise the folded ones fall between the harmonics as extra "spurs". Test: change the time base. Real lines stay at the same frequency; aliases move.</li>
+<li><b>Too few periods.</b> With fewer than about 2 periods on screen the FFT cannot tell the frequency (resolution = 1 ÷ the time on screen). The pane warns.</li>
+<li><b>The acquire mode.</b> Normal gives the samples themselves: use it for numbers. Hi-Res averages within each point, which is a filter, so high frequencies read lower (<a href="#modes-hires">12.3</a>). Average combines captures that start at slightly different places relative to the signal (the trigger moves by up to one sample), so it smooths edges and lowers the high harmonics too (on the test board the 9th harmonic of 1 kHz by about 4–5 dB at 10 ms/div) (<a href="#modes-avg">12.4</a>). Peak stores the minimum and maximum of each stretch, not samples, so it has no spectrum at all. ETS rebuilds one period on a fine time grid, so it shows harmonics far above 125 kHz; but when it is <i>locked</i> (<a href="#ets-lock">13.5</a>) on an odd number of samples per period, the samples fold odd harmonics onto even ones, and a square wave seems to have even harmonics it does not have.</li>
+<li><b>Between bins.</b> A sine that falls between two bins reads up to 1.4 dB low (the window's price). Read levels to about ±1.5 dB, frequencies to half a bin.</li>
+</ul>
+
+<h3 id="fft-use">18.5 What the spectrum is good for</h3>
 <ul>
 <li>Finding the frequency of something hidden in a messy signal (a hum, a whine, an oscillation).</li>
 <li>Checking how clean a sine is: the harmonics show its distortion.</li>

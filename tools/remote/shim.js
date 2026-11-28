@@ -1,4 +1,4 @@
-/* ESP32 Scope remote harness — Web Serial stand-in.
+/* ESP32 Web Oscilloscope remote harness — Web Serial stand-in.
  * Injected before the app loads (remote.py does this). It replaces navigator.serial with a port that talks to
  * remote.py's bridge over a WebSocket on 127.0.0.1; the bridge passes the bytes to and from the real COM port
  * (or to the simulated board). The app's own serial code runs unchanged: requestPort(), open(), readable,

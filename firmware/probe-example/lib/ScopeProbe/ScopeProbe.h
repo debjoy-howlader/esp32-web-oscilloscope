@@ -1,5 +1,5 @@
 /*
- * ScopeProbe v1.0 — send ADC readings from ANY ESP32 sketch to the ESP32 Scope (index.html).
+ * ScopeProbe v1.0 — send ADC readings from ANY ESP32 sketch to the ESP32 Web Oscilloscope (scope.html).
  *
  * Add two lines to your project and keep the rest of your code unchanged:
  *

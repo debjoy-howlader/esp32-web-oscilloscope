@@ -1,4 +1,4 @@
-/* ESP32 Scope — self-test. Checks the signal-processing core (js/dsp.js) against answers that are
+/* ESP32 Web Oscilloscope — self-test. Checks the signal-processing core (js/dsp.js) against answers that are
  * known exactly from mathematics, so the numbers the scope shows can be trusted.
  * Runs in the browser (tests.html) and in Node (node js/selftest.js).
  * Every test: name, what it proves, and a check that throws on failure.
@@ -246,6 +246,13 @@
     let k = 1; for (let i = 1; i < sp.dbv.length; i++) if (sp.dbv[i] > sp.dbv[k]) k = i;
     near(k * sp.df, 1000, sp.df, 'peak frequency (Hz)');
     return near(sp.dbv[k], -3.01, 0.15, 'peak level (dBV)');
+  });
+  add('FFT', 'Line at half the sample rate', 'A signal at exactly fs/2 is sampled as +1, −1, +1, … : its RMS is 1 V = 0 dBV. The top bin must not be doubled like the others (it read +3 dB before 1.11.1).', () => {
+    const N = 1024, fs = 1000;
+    const y = new Float64Array(N); for (let i = 0; i < N; i++) y[i] = i % 2 ? -1 : 1;
+    const sp = DSP.spectrum(y, 0, N, 1 / fs);
+    near(sp.df * (sp.dbv.length - 1), 500, 1e-9, 'top bin frequency (Hz)');
+    return near(sp.dbv[sp.dbv.length - 1], 0, 0.05, 'top bin level (dBV)');
   });
 
   // ================================================================ math language

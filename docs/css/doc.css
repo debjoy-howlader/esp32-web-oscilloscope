@@ -101,24 +101,35 @@ table.rec td.blank{min-width:90px}
 @media print{.docnav{display:none}.test{break-inside:avoid}}
 
 /* ---- narrow screens: menu button, and the sidebar as a slide-in "Contents" drawer ---- */
-@media(max-width:900px){
+@media(max-width:1100px){
   .docnav .in{flex-wrap:nowrap;position:relative}
   .docnav .navtoggle{display:inline-flex;margin-left:auto;padding:5px 8px}
-  .docnav .toctoggle{display:inline-flex;margin-left:auto}
-  .docnav .toctoggle+.navtoggle{margin-left:0}
   .docnav .links{display:none;position:absolute;top:100%;left:0;right:0;flex-direction:column;align-items:stretch;gap:0;
     background:var(--bg);border-bottom:1px solid var(--line);padding:6px 24px 14px;box-shadow:0 12px 24px rgba(0,0,0,.12)}
   .docnav.open .links{display:flex}
   .docnav .links a{padding:10px 0;border-bottom:1px solid var(--line);font-size:16px}
   .docnav .links a:last-child{border-bottom:0}
   .docnav .links a.cur{border-bottom-color:var(--line);color:var(--acc);font-weight:600}
+  .docnav.open~.navback{display:block}
+  .navback{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:25}
+}
+@media(max-width:900px){
+  .docnav .toctoggle{display:inline-flex;margin-left:auto}
+  .docnav .toctoggle+.navtoggle{margin-left:0}
   nav[aria-label="Contents"]{position:fixed;top:0;left:0;bottom:0;width:min(320px,86vw);height:100vh;height:100dvh;max-height:none;align-self:stretch;z-index:30;
     background:var(--bg);border-right:1px solid var(--line);padding:22px 18px 40px 8px;overflow:auto;
     transform:translateX(-105%);transition:transform .2s ease;box-shadow:0 0 40px rgba(0,0,0,.25);visibility:hidden}
   body.toc-open nav[aria-label="Contents"]{transform:none;visibility:visible}
-  body.toc-open .navback,.docnav.open~.navback{display:block}
-  .navback{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:25}
+  body.toc-open .navback{display:block}
   .toc-mobile{display:none}
+}
+/* the product name is long: never wrap it; on small phones tighten the bar so name, Contents and menu fit */
+.docnav a.home{white-space:nowrap;flex:none}
+@media(max-width:480px){
+  .docnav .in{padding:8px 14px;gap:4px 8px}
+  .docnav a.home b{font-size:13px;margin-right:0}
+  .docnav .toctoggle{padding:5px 8px}
+  .docnav .links{padding-left:14px;padding-right:14px}
 }
 @media(prefers-reduced-motion:reduce){nav[aria-label="Contents"]{transition:none}}
 .docnav.open{z-index:28}

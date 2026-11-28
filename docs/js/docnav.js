@@ -34,7 +34,9 @@
   back.addEventListener('click', () => { setToc(false); setMenu(false); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { setToc(false); setMenu(false); } });
   // leaving the narrow layout closes everything, so nothing stays hidden behind an open drawer
-  const wide = window.matchMedia('(min-width: 901px)');
-  const reset = () => { if (wide.matches) { setToc(false); setMenu(false); } };
-  if (wide.addEventListener) wide.addEventListener('change', reset);
+  // (the menu button is used up to 1100 px, the Contents drawer up to 900 px)
+  const wideMenu = window.matchMedia('(min-width: 1101px)');
+  const wideToc = window.matchMedia('(min-width: 901px)');
+  if (wideMenu.addEventListener) wideMenu.addEventListener('change', () => { if (wideMenu.matches) setMenu(false); });
+  if (wideToc.addEventListener) wideToc.addEventListener('change', () => { if (wideToc.matches) setToc(false); });
 })();

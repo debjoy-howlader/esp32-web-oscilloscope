@@ -6,7 +6,7 @@
   let front = 0;
   function show(i) {
     front = (i + n) % n;
-    cards.forEach((c, k) => { const pos = (k - front + n) % n; c.dataset.pos = pos; c.setAttribute('aria-hidden', pos ? 'true' : 'false'); });
+    cards.forEach((c, k) => { const pos = (k - front + n) % n; c.dataset.pos = pos === n - 1 && n > 2 ? 'last' : pos; c.setAttribute('aria-hidden', pos ? 'true' : 'false'); });
     cap.textContent = cards[front].dataset.cap;
     count.textContent = (front + 1) + ' / ' + n;
   }

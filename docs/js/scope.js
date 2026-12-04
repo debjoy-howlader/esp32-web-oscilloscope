@@ -353,7 +353,7 @@
     if (!RT.running) return;
     if (d.flags & 32) {                       // F_GAP: the board lost results during this capture
       const now = performance.now();
-      if (!RT.gapLogT || now - RT.gapLogT > 5000) { RT.gapLogT = now; log('capture with lost samples (board could not keep up); shown anyway'); }
+      if (!RT.gapLogT || now - RT.gapLogT > 5000) { RT.gapLogT = now; log('capture with a gap (samples missed: the board was busy, e.g. a generator change, or could not keep up); shown anyway'); }
     }
     const n = d.n, nch = d.nch, conv = RT.conv, per = d.peak ? 2 : 1;
     const ch = [null, null, null, null], lo = [null, null, null, null], hi = [null, null, null, null];
@@ -436,11 +436,18 @@
     const slotOf = [-1, -1, -1, -1];
     RT.slotCh.forEach((cc, s) => { if (s < nch) slotOf[cc] = s; });
     const dr = DSP.etsDrift(ch[c], n, per);                                     // drifting source (RC oscillator)? follow it
-    const sp = DSP.etsSpread(ch[c], n, per.P, dr.cyc);                          // does it really repeat?
-    const cap = DSP.etsBins(n, per.P, Math.floor(n / 4), dr.cyc);               // finest steps these samples can fill
+    // The period, pooled over the recent records that agree, is several times more precise than one record's; then
+    // check whether it is locked to the sample clock (p/q samples per period: the samples fall on p places only).
+    // Without this the bin count followed each record's estimate error up and down (DSP.etsChoose).
+    const ch0 = DSP.etsChoose(RT.etsPool, per, dr, n, `${c}|${nch}|${d.dt}`);
+    RT.etsPool = ch0.pool;
+    const P = ch0.P, lock = ch0.lock, cyc = ch0.cyc;
+    const sp = DSP.etsSpread(ch[c], n, P, cyc);                                 // does it really repeat?
+    const Bmax = lock ? lock.p : DSP.etsBins(n, P, Math.floor(n / 4), cyc).B;  // finest steps these samples can fill
     RT.ets = { why: null };
     RT.block = { n, cfgId: d.cfgId, flags: d.flags, dt: d.dt, peak: false,
-      ets: { P: per.P, dt: d.dt, nPer: per.nPer, raw: ch, slotOf, skew: d.skew, lvl, falling, srcCh: c, seq: ++RT.etsSeq, sw: sp.spread, st: sp.rms, Bmax: cap.B, cyc: dr.cyc, drift: dr.drift } };
+      ets: { P, Pmeas: per.P, pool: RT.etsPool ? RT.etsPool.list.length : 0, lock, dt: d.dt, nPer: per.nPer, raw: ch, slotOf, skew: d.skew, lvl, falling, srcCh: c,
+        seq: ++RT.etsSeq, sw: sp.spread, st: sp.rms, Bmax, cyc, drift: dr.drift } };
     RT.acqSeq++; RT.fpsCount++; RT.blockWall = performance.now();
     if (d.flags & FL.SINGLE_DONE) setRunning(false);
     markDirty();
@@ -454,21 +461,25 @@
     const V = RT.etsView;
     if (V && V.key === key) { RT.rec = V.rec; RT.trigState = V.state; RT.note = V.note; RT.noteTip = V.tip; return; }
     const n = b.n, T = E.P * E.dt, screen = 10 * tdiv;
-    // Locked on a whole number R of samples per period (phases drift less than half a step over the record):
-    // the samples sit on exactly R places, so use R bins = the real samples (R + 1 bins would leave one
-    // interpolated bin and distort the shape). Otherwise keep the bin count even: an odd count folds the
-    // signal's odd harmonics onto even ones (false even harmonics in the FFT, e.g. 25 bins per period).
-    const R = Math.round(E.P), whole = R >= 4 && 4 * R <= n && Math.abs(E.P - R) * n / E.P < 0.5;
+    // about 2000 points across the screen, at least as fine as the real samples, at most one bin per 4 samples
+    const want = Math.max(4, Math.min(Math.floor(n / 4), Math.max(Math.ceil(E.P), Math.round(2000 * T / screen))));
+    // Locked to the sample clock (E.lock, see etsIngest): the samples sit on exactly p places per period, 1/q of a
+    // sample apart, and E.P is exactly p/q. When the screen wants at least that many points, use p bins, one per place
+    // (the real resolution; more bins would only repeat or interpolate them). q = 1 is a whole number of samples per
+    // period. Otherwise: never finer than the samples actually fill, and an even count (an odd count folds the
+    // signal's odd harmonics onto even ones: false even harmonics in the FFT, e.g. 25 bins per period).
+    const L = E.lock, onPlaces = !!L && L.p <= want;
     let B, fill;
-    if (whole) { B = R; fill = DSP.etsCoverage(n, E.P, B, 0, E.cyc); }
+    // each channel's places sit in the middle of their bins (a place on a bin edge could fall either side)
+    const offOf = c => {
+      const o = E.slotOf[c] > 0 ? E.slotOf[c] * E.skew / E.dt : 0;
+      return onPlaces ? o + (0.5 - (o * L.q - Math.floor(o * L.q))) / L.q : o;
+    };
+    if (onPlaces) { B = L.p; fill = DSP.etsCoverage(n, E.P, B, offOf(E.srcCh), E.cyc); }
     else {
-      // about 2000 points across the screen, at least as fine as the real samples, at most one bin per 4
-      // samples, and never finer than the samples actually fill
-      const want = Math.max(4, Math.min(Math.floor(n / 4), Math.max(Math.ceil(E.P), Math.round(2000 * T / screen))));
       ({ B, fill } = DSP.etsBins(n, E.P, want + (want & 1), E.cyc));
       if (B & 1) { B--; fill = DSP.etsCoverage(n, E.P, B, 0, E.cyc); }
     }
-    const offOf = c => (E.slotOf[c] > 0 ? E.slotOf[c] * E.skew / E.dt : 0);
     const src = DSP.etsFold(E.raw[E.srcCh], n, E.P, B, offOf(E.srcCh), E.cyc);
     const ph0 = DSP.etsAlign(src.v, B, E.lvl, E.falling);
     const dtE = T / B, margin = 60 + Math.max(2, S.dwin | 0);
@@ -502,7 +513,7 @@
       else if (!repeating) { note = 'ETS: not repeating'; tip = `Neighbouring points of the folded record disagree (spread ${fmt(sw, 'V', 2)} against a signal of ${fmt(st, 'V', 2)} RMS): the signal does not repeat exactly at this period. The picture is a blur of many different periods.`; }
       else if (ph0 === null) { note = 'ETS: level outside'; tip = 'The trigger level is outside the folded signal, so t = 0 is not placed on an edge (picture not synchronised). Move the trigger level into the signal.'; }
     }
-    RT.etsInfo = { T, B, fill, dtE, dtReal: E.dt, sw, st, nPer: E.nPer, spp: E.P, locked, repeating, aligned: ph0 !== null, slow: N > 300000, tracked: !!E.cyc, drift: E.drift };
+    RT.etsInfo = { T, B, fill, dtE, dtReal: E.dt, sw, st, nPer: E.nPer, spp: E.P, locked, repeating, aligned: ph0 !== null, slow: N > 300000, tracked: !!E.cyc, drift: E.drift, lock: E.lock, onPlaces, pool: E.pool };
     RT.etsView = { key, rec, state, note, tip };
     RT.rec = rec; RT.trigState = state; RT.note = note; RT.noteTip = tip;
     refreshAcqInfo();
@@ -1424,7 +1435,8 @@
       sa = k / (r.latestT() - r.tAt(r.count - 1 - k));
     }
     $('sbSa').textContent = isFinite(sa) ? fmt(sa, 'Sa/s', 3) + (rec && rec.ets && RT.etsInfo && rec.dt < RT.etsInfo.dtReal * 0.99 ? ' ETS' : '') : '—';
-    $('sbSa').title = rec && rec.ets && RT.etsInfo ? `Equivalent-time sampling: one point every ${fmt(rec.dt, 's', 3)} of the period, built from real samples ${fmt(RT.etsInfo.dtReal, 's', 3)} apart (${fmt(1 / RT.etsInfo.dtReal, 'Sa/s', 3)})` : '';
+    $('sbSa').title = rec && rec.ets && RT.etsInfo ? `Equivalent-time sampling: one point every ${fmt(rec.dt, 's', 3)} of the period, built from real samples ${fmt(RT.etsInfo.dtReal, 's', 3)} apart (${fmt(1 / RT.etsInfo.dtReal, 'Sa/s', 3)})` +
+      (RT.etsInfo.lock && RT.etsInfo.onPlaces ? `. Locked to the sample clock (${RT.etsInfo.lock.p}/${RT.etsInfo.lock.q} samples per period): the samples fall on ${RT.etsInfo.lock.p} places per period, so this is the finest real step.` : '') : '';
     $('sbPts').textContent = RT.P ? String(RT.P.i1 - RT.P.i0) : '—';
     const tr = S.trig;
     $('sbT').textContent = `CH${tr.src + 1} ${{ r: '↑', f: '↓', b: '↕' }[tr.edge]} ${fmtU(tr.level, S.ch[tr.src].unit || 'V', 3)} ${tr.mode}`;
@@ -2018,7 +2030,7 @@
       if (p.ets) {
         const x = RT.etsInfo;
         el.textContent = `ETS · ${p.nch} ch · real ${fmt(p.rate, 'Sa/s', 3)} · ${p.pts} pts` + (x && RT.block && RT.block.ets ?
-          ` · period ${fmt(x.T, 's', 5)} (${fmt(1 / x.T, 'Hz', 6)}, ${Math.round(x.nPer)} in the record) · ${x.B} points per period, ${fmt(x.dtE, 's', 3)} apart · spread ${fmt(x.sw, 'V', 2)}` + (x.tracked ? ` · follows the source's drift (${Math.round(x.drift)} ppm over the record)` : '')
+          ` · period ${fmt(x.T, 's', 5)} (${fmt(1 / x.T, 'Hz', 6)}, ${Math.round(x.nPer)} in the record) · ${x.B} points per period, ${fmt(x.dtE, 's', 3)} apart` + (x.lock && x.onPlaces ? ` (locked: ${x.lock.p}/${x.lock.q})` : '') + ` · spread ${fmt(x.sw, 'V', 2)}` + (x.tracked ? ` · follows the source's drift (${Math.round(x.drift)} ppm over the record)` : '')
           : (RT.ets && RT.ets.why ? ' · ' + ETS_WHY[RT.ets.why][0] : ' · waiting for a record'));
         return;
       }

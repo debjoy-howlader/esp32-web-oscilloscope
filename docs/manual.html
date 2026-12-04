@@ -104,7 +104,7 @@
 <tr><td><code>firmware/esp32-dso/</code></td><td>PlatformIO project: the dedicated oscilloscope firmware.</td></tr>
 <tr><td><code>firmware/probe-example/</code></td><td>PlatformIO project: an example sketch (RC charge/discharge) with the probe library. The library itself is <code>lib/ScopeProbe/ScopeProbe.h</code>.</td></tr>
 <tr><td><code>tools/dso_read.py</code></td><td>A small Python client for the firmware, for logging or writing your own software.</td></tr>
-<tr><td><code>flash/</code></td><td>The ready-made firmware file (<code>esp32-dso-1.5.1.bin</code>, written at address 0) and the installer's description of it.</td></tr>
+<tr><td><code>flash/</code></td><td>The ready-made firmware file (<code>esp32-dso-1.5.2.bin</code>, written at address 0) and the installer's description of it.</td></tr>
 <tr><td><code>js/</code>, <code>css/</code>, <code>img/</code>, <code>icons/</code>, <code>vendor/</code></td><td>Parts of the pages. <code>js/dsp.js</code> holds all measurement and maths code; <code>vendor/esp-web-tools</code> is the firmware installer (Apache-2.0 licence).</td></tr>
 <tr><td><code>manifest.webmanifest</code>, <code>sw.js</code></td><td>Let the published site be installed as an app that works offline.</td></tr>
 </table></div>
@@ -169,7 +169,7 @@
 <li>If the upload stops at <code>Connecting....</code>, hold the board's <b>BOOT</b> button until writing starts.</li>
 <li><b>Close the PlatformIO serial monitor</b> if it opened: only one program can use the port.</li>
 <li>Open <code>scope.html</code>. Source = <b>USB serial</b>, Baud = <b>921600</b>, press <b>Connect</b> and pick the port (named CP210x, CH340 or CH9102 on most boards).</li>
-<li>The top bar shows <code>ESP32-DSO 1.5.1 · core … · … max (1 ch, DMA)</code>. Connect a signal to GPIO 34 (CH1) through 1 kΩ and press <b>AUTO</b>.</li>
+<li>The top bar shows <code>ESP32-DSO 1.5.2 · core … · … max (1 ch, DMA)</code>. Connect a signal to GPIO 34 (CH1) through 1 kΩ and press <b>AUTO</b>.</li>
 </ol>
 <div class="note"><p><b>Arduino IDE instead of PlatformIO:</b> make a folder named <code>esp32-dso</code>, copy <code>src/main.cpp</code> into it as <code>esp32-dso.ino</code>, choose the board <b>ESP32 Dev Module</b> and upload.</p></div>
 
@@ -355,7 +355,7 @@ void loop() {
 <div class="scroll"><table>
 <tr><th>Control</th><th>What it does</th></tr>
 <tr><td><b>RUN / STOP</b> <kbd>Space</kbd></td><td>STOP freezes the picture. Zoom, pan, cursors, measurements and math still work on the frozen data. In text and roll modes recording continues in the background, so you can drag back through the history (up to about a million samples).</td></tr>
-<tr><td><b>SINGLE</b> <kbd>S</kbd></td><td>Waits for one trigger, captures it, stops (in both Auto and Normal trigger mode). For one-off events: a button press, power-up. In Roll mode it records one full screen and stops.</td></tr>
+<tr><td><b>SINGLE</b> <kbd>S</kbd></td><td>Waits for one trigger, captures it, stops (in both Auto and Normal trigger mode). For one-off events: a button press, power-up, or a step you make with the generator (<a href="#g-step">6.10</a>). In Roll mode it records one full screen and stops.</td></tr>
 <tr><td><b>AUTO</b> <kbd>A</kbd></td><td>Autoset: looks for a repeating signal of at least 100 mV peak-to-peak and sets volts/div, time/div (Y-T mode) and the trigger level. If it finds none, it only sets the vertical scale and leaves the time base alone, and says so. Noise smaller than that is not treated as a signal.</td></tr>
 <tr><td><b>FORCE</b> <kbd>F</kbd></td><td>Captures now, without waiting for a trigger.</td></tr>
 </table></div>
@@ -429,7 +429,7 @@ void loop() {
 <tr><td><b>Average</b></td><td>Averages successive triggered captures (2–64).</td><td>Repetitive signals with a stable trigger.</td></tr>
 <tr><td><b>ETS</b></td><td>Equivalent-time sampling: takes the longest record at full speed (24 000 readings, 96 ms with one channel), measures the signal's period from it and places every reading at its position inside one period.</td><td>The fine detail of <b>repeating</b> signals: edges of tens of ns, far beyond 250 kSa/s. Time bases down to 50 ns/div (only in ETS). Needs ADC = DMA, at least 20 periods per record and a signal below half the sample rate.</td></tr>
 </table></div>
-<p><b>ETS in practice.</b> The status bar's <b>Sa</b> then shows the <em>equivalent</em> rate (for example <code>94.9 MSa/s ETS</code> = one point every 10.5 ns) and the Acquire settings show the period found, the points per period and the step between them. The trigger status (second badge, 6.1) adds a note when ETS cannot help, and the <b>ETS</b> badge is dimmed while it cannot fold: <b>locked, little gain</b> (the period is a whole number or simple fraction of the 4 µs reading interval, often with the board's own generator at round frequencies: shift the frequency slightly), <b>not repeating</b>, <b>too few periods</b>, <b>level outside</b> (the period is measured from the trigger-level crossings), <b>signal too fast</b>. Smooth signals from an oscillator that drifts (the ESP32's sine, a 555) are followed automatically; the Acquire line then says <em>follows the source's drift</em>. Updates are slow (1–2 per second). How and why it works: <a href="fundamentals.html#ets">fundamentals, ETS</a>; exact algorithm: <a href="reference.html#acq-ets">reference §3.7</a>.</p>
+<p><b>ETS in practice.</b> The status bar's <b>Sa</b> then shows the <em>equivalent</em> rate (for example <code>80.0 MSa/s ETS</code> = one point every 12.5 ns) and the Acquire settings show the period found, the points per period and the step between them. The trigger status (second badge, 6.1) adds a note when ETS cannot help, and the <b>ETS</b> badge is dimmed while it cannot fold: <b>locked, little gain</b> (the period is a whole number or simple fraction of the 4 µs reading interval, often with the board's own generator at round frequencies: shift the frequency slightly), <b>not repeating</b>, <b>too few periods</b>, <b>level outside</b> (the period is measured from the trigger-level crossings), <b>signal too fast</b>. Smooth signals from an oscillator that drifts (the ESP32's sine, a 555) are followed automatically; the Acquire line then says <em>follows the source's drift</em>. Updates are slow (1–2 per second). How and why it works: <a href="fundamentals.html#ets">fundamentals, ETS</a>; exact algorithm: <a href="reference.html#acq-ets">reference §3.7</a>.</p>
 <p><b>ADC</b> chooses how the ESP32 reads its inputs. <b>DMA (fast)</b>: the ADC converts continuously in hardware, up to the maximum the board measured for itself at start-up (250 kSa/s on the test board, about 11 × analogRead; shared by the channels; shown in the top bar and as <code>dma probe:</code> in the log). <b>analogRead</b>: the CPU takes each reading, about 22 kSa/s; the engine of earlier versions, kept for comparison and as a fallback. DMA needs firmware 1.4.0 built with Arduino core 3.x; otherwise the choice is greyed out (hover over it for the reason). With DMA, Hi-Res averages many more readings per point, so traces are cleaner too. Details: <a href="reference.html#acq-dma">reference §3.6</a>.</p>
 <p><b>Memory</b> sets the points per capture. <b>auto</b> lets the scope choose: up to 24 000 points (shared by the channels) in Normal and Average, 12 000 in Peak (each point is a min/max pair), about 1000 in Hi-Res. A fixed number trades detail against updates per second, because larger captures take longer to send.</p>
 
@@ -508,6 +508,15 @@ void loop() {
 <h3 id="c-g">6.10 Signal generator</h3>
 <p class="see" style="font-size:14px;color:var(--dim)">Why: <a href="fundamentals.html#gen">the built-in generator</a> (fundamentals).</p>
 <p>Pin, <b>Off / High / Low / Square / Sine</b>, frequency (0.01 Hz – 1 MHz; whole hertz from 1 Hz; Sine: 130.6 Hz – 200 kHz on GPIO25/26 only, in whole steps of ≈ 130.6 Hz: the field jumps to the nearest step and ↑ ↓ move one step; Square and Sine remember their own frequency) and duty (%), or for Sine the amplitude. The panel shows what the pin is doing and the frequency the ESP32 reports it has set. It starts <b>Off</b> on every connection. Always use a series resistor.</p>
+<p id="g-step"><b>Catching one charge or discharge.</b> With High and Low the generator makes a single step, and SINGLE can catch it (firmware 1.5.2 or newer; older firmware restarted the capture at the moment of the step and missed it):</p>
+<ol>
+<li>Set the generator to <b>Low</b> and wait until the circuit has settled.</li>
+<li>Trigger: <b>Rising</b> edge, level about halfway between the start and end voltages.</li>
+<li>Choose a time base that holds the whole curve. The part left of the trigger point (the ▼ at the top) is shown too; to see the flat line before the step, there must be room for it: move the trigger point to the right with Horizontal position, or choose a slower time base.</li>
+<li>Press <b>SINGLE</b>. The status shows <b>Wait</b>.</li>
+<li>Click <b>High</b>. The scope captures the charge and stops.</li>
+</ol>
+<p>For a discharge start from High, use the <b>Falling</b> edge and click Low. The same works with a switch or a wire you move by hand.</p>
 
 <h3 id="c-data">6.11 Data and files</h3>
 <div class="scroll"><table>
@@ -582,7 +591,7 @@ void loop() {
 <tr><td>Firmware does not compile</td><td>Note the Arduino core version printed at the start of the build and the first error line. Core 2.x and 3.x are both supported; PlatformIO → Clean helps after switching platforms.</td></tr>
 <tr><td>Upload fails: "Wrong boot mode" / "Failed to connect"</td><td>Hold BOOT during "Connecting…". Close anything using the port.</td></tr>
 </table></div>
-<p class="lead" style="margin-top:40px;font-size:14px">ESP32 Web Oscilloscope v1.11.2 · firmware ESP32-DSO 1.5.1 · ScopeProbe 1.0</p>
+<p class="lead" style="margin-top:40px;font-size:14px">ESP32 Web Oscilloscope v1.12.0 · firmware ESP32-DSO 1.5.2 · ScopeProbe 1.0</p>
 </main>
 </div>
 </body>

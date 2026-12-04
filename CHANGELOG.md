@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.12.0 (2026-12-03), firmware 1.5.2
+
+### Fixed
+- **SINGLE now catches a step made with the generator (firmware 1.5.2).** Pressing SINGLE and then Gen High or Low missed the step whenever the pre-trigger time was longer than the time to reach the trigger level (test board, 1 kΩ + 10 µF: never caught from 2 ms/div up). Any command restarted the capture, so it started again at the very moment of the step. Now GEN, FORCE and PING are carried out during a capture, which keeps its pre-trigger memory and armed trigger; CFG, RUN, STOP, SINGLE and ID still end it. Test board: 27 of 27 SINGLE captures on a generator step (both engines, 0.2–20 ms/div, rise, fall, both), each with the flat level before the step; the same through the interface (24 of 24, direct and with 1 kΩ + 10 µF).
+- **FORCE acts at once** on the running capture instead of restarting it.
+- **Generator High ↔ Low on the same pin** changes only the level: 0.16–0.21 ms instead of 0.5–0.9 ms, and the pin no longer floats for a moment in between.
+- **ETS: steady dots, and only real steps.** The number of points per period was chosen from each record's own period estimate, so Sa, Pts and the dot spacing jumped between updates (30.9 kHz at 100 ns/div: 2 456 … 6 000 points per period, by tens of points on screen), and the finer counts were not real: the board's generator and ADC count the same 80 MHz clock, so its readings fall on a fixed grid (30.9 kHz: 2 589 places per period, 12.5 ns apart). The period is now pooled over the last records that agree (up to 8, within 2 ppm), and when it is a fraction p/q of the sample interval the fold uses exactly p bins, one per place (`DSP.etsChoose`, `DSP.etsLock`, `DSP.etsPoolAdd`). Test board: one bin count for every update at every tested generator frequency (30.9 kHz 2589/320, 12.5 ns; 20 011 Hz 1999/160, 25 ns; 10 013 Hz 799/32, 125 ns; 50 021 Hz 1599/320); the board's sine (its own RC clock) unchanged. Even harmonics of an odd-count fold ≤ −54 dB. Rise through 1 kΩ: 22.6 ns.
+
+### Changed
+- The Acquire box shows the lock (e.g. "locked: 2589/320"); the Sa tooltip explains it.
+- analogRead engine: a command that holds the sample loop for longer than one sample period restarts the sample clock and marks the record (gap flag; the log says so).
+- Self-test: 50 checks (new: lock found within the record's reach; steady bin count from pooled records; pool restarts on a frequency change; a clock-locked source is not drift-followed). Firmware host tests: 79 checks (new: commands during a capture), runnable on Windows (MinGW).
+
+### Documents
+- Fundamentals §13.4 (why the dots change, and why they are steady now) with figure 35 redrawn from new board data, §13.5 (locking to the sample clock), figure 16 labels. Reference §3.7 (pooled period, lock, bins, fold; new measured table), §10.1 (commands during a capture), frame flag GAP. User guide §6.1 and §6.10 (catching one charge or discharge). Verification guide 2.3.0: new test E6 (Single on a generator step); F3 expected values. Home page: carousel shot 5 (the ETS edge) retaken with 1.12.0 (80 MSa/s ETS, 12.5 ns steps, rise 24 ns).
+
 ## 1.11.2 (2026-11-28), firmware 1.5.1 (unchanged)
 
 - **FFT peak label between bins.** It showed the strongest bin, so a tone between two bins read up to half a bin off and up to 1.4 dB low (user's screenshot: 6142 Hz read as 5902 Hz, −6.3 dBV). The label now works out the tone's own frequency and level from the three top bins and the known shape of the Hann window (`DSP.peakInterp`). Test board: within 0.015 bin and 0.01 dB in ETS, Normal and Hi-Res (6138 Hz now reads 6140 Hz, −5.1 dBV). It falls back to the strongest bin below 2 periods, near the noise floor, or when the top does not look like one tone. The ▼ marker sits at the corrected point, so it can float just above the drawn curve. No measurable cost (a few operations per frame).

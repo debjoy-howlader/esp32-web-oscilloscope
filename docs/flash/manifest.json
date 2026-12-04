@@ -1,10 +1,10 @@
 {
   "name": "ESP32 Web Oscilloscope firmware (ESP32-DSO)",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "builds": [
     {
       "chipFamily": "ESP32",
-      "parts": [ { "path": "esp32-dso-1.5.1.bin", "offset": 0 } ]
+      "parts": [ { "path": "esp32-dso-1.5.2.bin", "offset": 0 } ]
     }
   ]
 }

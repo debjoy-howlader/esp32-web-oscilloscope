@@ -1,5 +1,5 @@
 /*
- * ESP32-DSO firmware v1.5.1
+ * ESP32-DSO firmware v1.5.2
  * Turns an ESP32 DevKit (classic ESP32, WROOM-32) into the acquisition front end
  * of the browser oscilloscope (index.html). It samples up to 4 ADC1 pins,
  * triggers on the chip, and sends binary frames over USB serial at 921600 baud.
@@ -25,6 +25,8 @@
  *   PWM / square wave, or a steady HIGH/LOW level, on one output pin (for test signals).
  *   Since 1.5.0: SINE wave from the chip's cosine generator + 8-bit DAC, on GPIO25 or GPIO26 only (core 3.x).
  *   1.5.1: sine minimum 135 Hz (130 Hz is below one frequency step of the cosine generator and gave no output).
+ *   1.5.2: GEN, FORCE and PING no longer restart a running capture (see readCommands): SINGLE, then generator
+ *   High or Low, catches the step. FORCE acts at once.
  *   "GEN pin=25 mode=sine f=1000 a=6 o=0": f 135 Hz ... 200 kHz, a = amplitude attenuation in dB (0, 6, 12, 18;
  *   0 = full 0...3.3 V swing, 6 = half, ...), o = DC offset in DAC codes (-128...127). The cosine generator runs from
  *   the internal 8 MHz RC oscillator, so its frequency is only about +-5 % accurate and drifts with temperature,
@@ -80,7 +82,7 @@ static const uint8_t ADC_PINS[] = {36, 39, 32, 33, 34, 35};          // ADC1 onl
 static const uint8_t GEN_PINS[] = {25, 26, 27, 4, 13, 14, 16, 17, 18, 19, 21, 22, 23};
 static const uint32_t MEM_WANT = 24000;                             // sample memory in 16-bit values
 static const uint32_t STREAM_CHUNK = 128;                           // points per roll-mode packet
-static const char *FW_VER = "1.5.1";
+static const char *FW_VER = "1.5.2";
 
 enum { M_AUTO = 0, M_NORMAL, M_SINGLE, M_ROLL };
 enum { A_NORMAL = 0, A_PEAK, A_HIRES };
@@ -614,6 +616,15 @@ static void genApply(int pin, uint8_t mode, float f, float d, char *msg, size_t 
     return;
 #endif
   }
+  // High <-> Low on the same pin: only the level changes. Setting the pin up again (pinMode) takes 0.3-0.6 ms on the
+  // test board and lets the pin float for that time; digitalWrite takes microseconds, so a capture running on the
+  // analogRead engine is not interrupted for longer than one sample (1.5.2).
+  if ((mode == G_HIGH || mode == G_LOW) && pin == genPin && (genMode == G_HIGH || genMode == G_LOW)) {
+    digitalWrite(pin, mode == G_HIGH ? HIGH : LOW);
+    genMode = mode; genF = f; genD = d;
+    snprintf(msg, msgLen, "ok gen %s pin=%d", mode == G_HIGH ? "high" : "low", pin);
+    return;
+  }
   genRelease();
   genPin = pin; genMode = mode; genF = f; genD = d;
   if (mode == G_OFF) { pinMode(pin, INPUT); snprintf(msg, msgLen, "ok gen off"); return; }
@@ -835,20 +846,45 @@ static void handleLine(char *line) {
   if (!strcmp(line, "PING")) { sendText("pong"); return; }
   if (*line) { char m[64]; snprintf(m, sizeof(m), "err unknown command: %.40s", line); sendText(m); }
 }
-static void pollSerial() {
+// Commands that change what is being captured (settings, run state, identification). Any other command (GEN,
+// FORCE, PING, an unknown line) leaves the capture alone. Since 1.5.2 those are carried out while a capture is
+// running, so it keeps its pre-trigger memory and its armed trigger: switching the generator to High or Low after
+// SINGLE now catches the step it makes. (Before, every command restarted the capture at the moment of the step,
+// so the trigger missed it whenever the pre-trigger time was longer than the time to reach the trigger level.)
+static bool stopsCapture(const char *l) {
+  while (*l == ' ') l++;
+  return !strcmp(l, "ID") || !strncmp(l, "CFG", 3) || !strcmp(l, "RUN") || !strcmp(l, "STOP") || !strcmp(l, "SINGLE");
+}
+static char pendLine[sizeof(cmdBuf)];          // a command that stopped a capture, carried out first by loop()
+static bool pendHave = false;
+// Reads the bytes that have arrived. A complete line is carried out at once, unless capturing is true and the line
+// stopsCapture(): then it is kept in pendLine and the function returns true (the capture must end; the rest of the
+// input stays in the serial buffer for loop()). busyUs: time spent carrying out commands (the caller's sample clock
+// did not run meanwhile).
+static bool readCommands(bool capturing, int64_t *busyUs) {
   while (Serial.available() > 0) {
     int c = Serial.read();
     if (c < 0) break;
     if (c == '\n' || c == '\r') {
-      if (cmdLen) { cmdBuf[cmdLen] = 0; handleLine(cmdBuf); cmdLen = 0; }
+      if (!cmdLen) continue;
+      cmdBuf[cmdLen] = 0; cmdLen = 0;
+      if (capturing && stopsCapture(cmdBuf)) { memcpy(pendLine, cmdBuf, sizeof(pendLine)); pendHave = true; return true; }
+      const int64_t t0 = busyUs ? usNow() : 0;
+      handleLine(cmdBuf);
+      if (busyUs) *busyUs += usNow() - t0;
     } else if (c >= 0x20 && c <= 0x7E && cmdLen + 1 < sizeof(cmdBuf)) {
       cmdBuf[cmdLen++] = (char)c;              // printable only: bytes from a reset or line break are dropped
     }
   }
+  return false;
+}
+static void pollSerial() {
+  if (pendHave) { pendHave = false; handleLine(pendLine); }
+  readCommands(false, nullptr);
 }
 
 // ------------------------------------------------------------------ block acquisition
-// Returns true when a frame was sent, false when aborted (a command arrived).
+// Returns true when a frame was sent, false when a new setting ended the capture (see readCommands).
 static bool captureBlock() {
   const uint32_t n = cfg.pts, pre = cfg.pre, nch = cfg.nch;
   const bool peak = cfg.acq == A_PEAK && perCyc > 0;
@@ -869,8 +905,8 @@ static bool captureBlock() {
 
   uint32_t idx = 0, wpos = 0, chk = 0;
   int64_t trigAt = -1;
-  bool forced = false, slow = slowCfg;
-  int64_t deadline = 0;
+  bool forced = false, slow = slowCfg, gap = false;
+  int64_t deadline = 0, busyUs = 0;
   const int64_t tStart = usNow();
   uint32_t next = cyc();
   const int32_t lagMax = (int32_t)((perCyc < 16000000UL) ? perCyc * 64 : 1000000000UL);
@@ -905,14 +941,24 @@ static bool captureBlock() {
       for (uint32_t c = 0; c < nch; c++) dst[c] = (uint16_t)(adcRaw(pins[c]) << 4);
       tlo = thi = dst[srcLo];
     }
-    if (trigAt < 0) {
-      if (idx >= pre) {
-        uint8_t e = td.step(tlo, thi, edge == 'b' && cfg.mode != M_SINGLE && idx - pre < n);
-        if (e) { trigAt = idx; lastBothEdge = e; }
+    if (trigAt < 0 && idx >= pre) {
+      uint8_t e = td.step(tlo, thi, edge == 'b' && cfg.mode != M_SINGLE && idx - pre < n);
+      if (e) { trigAt = idx; lastBothEdge = e; }
+    }
+    if (++chk >= checkEvery) {
+      chk = 0;
+      if (Serial.available() > 0) {
+        const int64_t before = busyUs;
+        if (readCommands(true, &busyUs)) return false;           // a new setting: loop() carries it out
+        // A command (e.g. GEN) ran in between and the sample clock stood still. Up to one sample period late is
+        // ordinary loop jitter; longer, and the samples would bunch up to catch up: start the clock afresh instead
+        // and flag the record (a hole of known length, not a stretched time axis).
+        if (busyUs > before) {
+          if (perCyc) { if ((int32_t)(cyc() - next) > (int32_t)perCyc) { next = cyc(); gap = true; } }
+          else if (busyUs - before > (int64_t)pointCostUs()) gap = true;
+        }
       }
-      if (++chk >= checkEvery) {
-        chk = 0;
-        if (Serial.available() > 0) return false;                 // let loop() read the command
+      if (trigAt < 0) {
         if (perCyc && (int32_t)(cyc() - next) > lagMax) { next = cyc(); slow = true; }
         if (idx >= pre && trigAt < 0) {
           if (forceFlag) { forceFlag = false; trigAt = idx; forced = true; }
@@ -933,13 +979,14 @@ static bool captureBlock() {
   if (perCyc && (int32_t)(cyc() - next) > (int32_t)perCyc * 4) slow = true;
   float dt;
   if (perCyc && !slow) dt = (float)((double)perCyc / cpuHz);
-  else dt = (float)((tEnd - tStart) / 1e6 / (double)(idx + 1));
+  else dt = (float)((tEnd - tStart - busyUs) / 1e6 / (double)(idx + 1));   // time spent on commands is not sampling time
 
   uint8_t flags = 0;
   if (!forced) flags |= F_TRIG;
   if (forced) flags |= F_FORCED;
   if (peak) flags |= F_PEAK;
   if (slow) flags |= F_SLOW;
+  if (gap) flags |= F_GAP;
   if (cfg.mode == M_SINGLE) flags |= F_SINGLE_DONE;          // a forced single also completes
 
   const uint32_t values = n * stride;
@@ -951,6 +998,7 @@ static bool captureBlock() {
     if (++pos >= wrap) pos = 0;
   }
   frameEnd();
+  forceFlag = false;                                          // a FORCE that came after the trigger: this capture answers it
   if (flags & F_SINGLE_DONE) running = false;
   return true;
 }
@@ -1091,7 +1139,7 @@ struct DmaAcc {
 };
 static DmaAcc dacc;
 
-// Returns true when a frame was sent, false when aborted (a command arrived).
+// Returns true when a frame was sent, false when a new setting ended the capture (see readCommands).
 static bool dmaCaptureBlock() {
   const uint32_t n = cfg.pts, pre = cfg.pre, nch = cfg.nch;
   const bool peak = cfg.acq == A_PEAK;
@@ -1158,7 +1206,13 @@ restart:
       if (trigAt < 0 && restarts < 3) { restarts++; dmaStop(); goto restart; }
       gap = true; dmaOvf = 0; dacc.lost = 0;
     }
-    if (Serial.available() > 0) { dmaStop(); return false; }   // let loop() read the command
+    if (Serial.available() > 0) {
+      // GEN, FORCE, PING: carried out here; the ADC keeps converting into the driver's pool meanwhile (65 ms at
+      // 250 kSa/s), so no sample is lost or late. A new setting ends the capture (loop() carries it out).
+      int64_t busy = 0;
+      if (readCommands(true, &busy)) { dmaStop(); return false; }
+      if (busy) lastData = usNow();            // not a stall: this loop was busy, not the ADC
+    }
     if (idx >= pre && trigAt < 0 && !trigNext) {
       if (forceFlag) { forceFlag = false; trigAt = idx; forced = true; }
       else if (cfg.mode == M_AUTO) {
@@ -1184,6 +1238,7 @@ restart:
   }
   frameEnd();
   dmaStallRow = 0;
+  forceFlag = false;                           // a FORCE that came after the trigger: this capture answers it
   if (flags & F_SINGLE_DONE) running = false;
   return true;
 }

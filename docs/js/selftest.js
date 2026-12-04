@@ -412,6 +412,52 @@
     if (!(B < 1.5 * p.P)) throw new Error(`locked signal gave ${B} bins for ${p.P.toFixed(2)} samples per period`);
     return `${B} usable bins for ${p.P.toFixed(3)} samples per period (no gain)`;
   });
+  add('Equivalent-time sampling', 'Locked to the sample clock: the real places are found', 'A period of 2589/320 samples (the test board\'s 30.9 kHz square: generator and ADC count the same 80 MHz clock) puts the samples on 2589 places per period, 12.5 ns apart. The lock is found within the record\'s reach (here 0.01 ppm off), not at 2 ppm off; 25.0000001 samples is the whole-number lock (q = 1).', () => {
+    const n = 24000, P = 2589 / 320;
+    const a = DSP.etsLock(P * (1 + 1e-8), n, 6000), b = DSP.etsLock(P * (1 + 2e-6), n, 6000), c = DSP.etsLock(25.0000001, n, 6000);
+    eq(a && `${a.p}/${a.q}`, '2589/320', '0.01 ppm off');
+    if (b && b.p === 2589 && b.q === 320) throw new Error('2 ppm off was still taken as 2589/320');
+    eq(c && `${c.p}/${c.q}`, '25/1', 'whole number');
+    return `2589/320 found; 2 ppm off: ${b ? b.p + '/' + b.q : 'no lock'}; 25/1 found`;
+  });
+  add('Equivalent-time sampling', 'Locked signal: steady bin count from noisy records', 'Eight records of a square locked at 2589/320 samples (3 mV noise, a different start in each): one record\'s period estimate alone can miss the lock, but the period pooled over the records finds it every time, and the fold with 2589 bins fills every bin with real samples (9 or 10 each).', () => {
+    const n = 24000, f = 250000 * 320 / 2589;
+    let pool = null, locks = [], last;
+    for (let s = 0; s < 8; s++) {
+      const y = etsSquare(f, n + 37 * s, 0.003, 100 + s).slice(37 * s), p = DSP.etsPeriod(y, n, 1.5, 0.015, false);
+      eq(p.ok, true, 'period found');
+      pool = DSP.etsPoolAdd(pool, p.P, 'k');
+      const L = DSP.etsLock(pool.P, n, 6000); locks.push(L ? `${L.p}/${L.q}` : '-'); last = { y, L };
+    }
+    if (locks.slice(1).some(x => x !== '2589/320')) throw new Error('locks per record: ' + locks.join(' '));
+    const { y, L } = last, F = DSP.etsFold(y, n, L.p / L.q, L.p, 0.5 / L.q);
+    const cnt = new Int32Array(L.p); for (let k = 0; k < n; k++) { const ph = ((k + 0.5 / L.q) * L.q / L.p) % 1; cnt[Math.min(L.p - 1, Math.floor(ph * L.p))]++; }
+    near(F.fill, 1, 0, 'bins filled');
+    const mn = Math.min(...cnt), mx = Math.max(...cnt);
+    if (mn < 9 || mx > 10) throw new Error(`samples per bin ${mn}…${mx}`);
+    return `locks: ${locks.join(' ')}; 2589 bins all filled, ${mn}–${mx} samples each`;
+  });
+  add('Equivalent-time sampling', 'Period pool restarts when the frequency changes', 'The pooled period keeps at most 8 records that agree within 2 ppm; a change of 750 ppm (10 013 → 10 020 Hz) or another trigger source starts a new pool at once.', () => {
+    let p = null;
+    for (const x of [24.96875, 24.968751, 24.968749, 24.96875]) p = DSP.etsPoolAdd(p, x, 'a');
+    eq(p.list.length, 4, 'agreeing records pooled');
+    near(p.P, 24.96875, 1e-9, 'pooled period');
+    const q = DSP.etsPoolAdd(p, 24.95, 'a'), r = DSP.etsPoolAdd(p, 24.96875, 'b');
+    eq(q.list.length + r.list.length, 2, 'new frequency / new source: fresh pools');
+    for (let i = 0; i < 20; i++) p = DSP.etsPoolAdd(p, 24.96875, 'a');
+    eq(p.list.length, 8, 'at most 8 records');
+    return 'pooled 4 → restart on 750 ppm or a new source → capped at 8';
+  });
+  add('Equivalent-time sampling', 'A clock-locked source is not drift-followed; a drifting one is', 'Records that agree and lock to the sample clock (2589/320) are folded with exactly that period even if drift following would have been chosen for one of them (from the third agreeing record on); a source whose period moves by 100 ppm between records (an RC oscillator) never pools 3 records and keeps drift following.', () => {
+    const n = 24000, P = 2589 / 320, cyc = new Float64Array(1);
+    let pool = null, r;
+    for (let i = 0; i < 3; i++) { r = DSP.etsChoose(pool, { P: P * (1 + (i - 1) * 2e-8) }, { cyc }, n, 'k'); pool = r.pool; }
+    eq(r.cyc, null, 'third locked record: drift following dropped');
+    near(r.P, P, 0, 'period = 2589/320 exactly');
+    pool = null;
+    for (let i = 0; i < 6; i++) { r = DSP.etsChoose(pool, { P: 24.85 * (1 + i * 1e-4) }, { cyc }, n, 'k'); pool = r.pool; if (r.cyc !== cyc) throw new Error(`drifting record ${i} lost drift following`); }
+    return 'locked: period exactly 2589/320, no tracking; drifting: tracked in all 6 records (pool ' + pool.list.length + ')';
+  });
   add('Equivalent-time sampling', 'Non-repeating signals are refused', 'Random noise and a signal with only 10 periods in the record give no period, so the scope shows the plain record instead of an invented one.', () => {
     const r = rng(9), n = 24000, y = new Float64Array(n);
     for (let k = 0; k < n; k++) y[k] = 1.5 + (r() - 0.5);

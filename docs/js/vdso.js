@@ -86,7 +86,7 @@
     text(s) { this.onBytes(DSP.encodeFrame(FT.TEXT, new TextEncoder().encode(s))); }
     hello() {
       const pr = [250, 50, 20, 10, 5, 4, 3].map(N => { const f = Math.floor(5e6 / N); return [f, f, f > this.dmaMax ? 400 : 0, 0, f > this.dmaMax ? 0 : 1]; });
-      const h = { fw: 'ESP32-DSO', ver: '1.5.1', rst: 'poweron', dma: { max: this.dmaMax, swap: 1, probe: pr }, up: Math.round(performance.now() - (this.t0w || 0)), virtual: true, core: 'demo', cpu: 240, tread: this.tread * 1e6, mem: this.memValues,
+      const h = { fw: 'ESP32-DSO', ver: '1.5.2', rst: 'poweron', dma: { max: this.dmaMax, swap: 1, probe: pr }, up: Math.round(performance.now() - (this.t0w || 0)), virtual: true, core: 'demo', cpu: 240, tread: this.tread * 1e6, mem: this.memValues,
         baud: this.baud, cal: 'demo', pins: [36, 39, 32, 33, 34, 35], gen: [25, 26, 27, 4, 13, 14, 16, 17, 18, 19, 21, 22, 23], chunk: 128 };
       this.onBytes(DSP.encodeFrame(FT.HELLO, new TextEncoder().encode(JSON.stringify(h))));
       const p = new Uint8Array(8192);

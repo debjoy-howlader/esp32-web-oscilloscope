@@ -891,6 +891,44 @@
     while (fill < 0.95 && B > 4) { B = Math.max(4, Math.floor(B * 0.8)); fill = DSP.etsCoverage(n, P, B, 0, cyc); }
     return { B, fill };
   };
+  // Locked to the sample clock (1.12.0). If the period is (within this record's reach) a fraction p/q of the sample
+  // interval, the samples fall on only p places per period, 1/q of a sample interval apart: finer bins would hold
+  // nothing new. Smallest q with |P - p/q| · q · n / P < tol, i.e. over the whole record no sample drifts more than
+  // tol (default: half) of one place away from its place; p must stay <= Bmax. Returns { p, q } or null.
+  // q = 1 is the plain "whole number of samples" lock. Seen on the test board: the square-wave generator and the ADC
+  // run from the same 80 MHz clock, so its period is always k/320 samples (30.9 kHz: 2589/320, 10 013 Hz: 799/32).
+  DSP.etsLock = function (P, n, Bmax, tol) {
+    const t = tol || 0.5;
+    if (!(P > 0) || !(n > 0)) return null;
+    for (let q = 1; q * P <= Bmax + 0.5; q++) {
+      const p = Math.round(q * P);
+      if (p >= 4 && Math.abs(P - p / q) * q * n / P < t) return { p, q };
+    }
+    return null;
+  };
+  // Period pooled over recent records (1.12.0). A steady source keeps exactly the same period, but each record's
+  // estimate scatters (test board: 0.05-0.5 ppm); the mean of the last records that agree is several times more
+  // precise. pool = previous result or null; key = what must stay the same (trigger source, channels, sample time).
+  // A period that disagrees by more than `agree` (default 2 ppm) starts a new pool (the frequency changed).
+  DSP.etsPoolAdd = function (pool, P, key, max, agree) {
+    const m = max || 8, a = agree || 2e-6;
+    if (!pool || pool.key !== key || !(Math.abs(P - pool.P) <= a * P)) return { key, list: [P], P };
+    const list = pool.list.concat([P]).slice(-m);
+    return { key, list, P: list.reduce((s, x) => s + x, 0) / list.length };
+  };
+  // The period and phases one record is folded with (1.12.0). per = DSP.etsPeriod result, dr = DSP.etsDrift result,
+  // pool = previous pool (or null). The record's period joins the pool; if the pooled period is locked to the sample
+  // clock (DSP.etsLock), the record is folded with exactly p/q, and a lock confirmed by 3 or more agreeing records wins
+  // over drift following (a source locked to the sample clock cannot drift against it; with slow edges the tracked
+  // fold can look a little thinner by chance). A drifting source (RC oscillator) never pools 3 records within 2 ppm,
+  // so it keeps drift following. Returns { pool, P, lock, cyc }.
+  DSP.etsChoose = function (pool, per, dr, n, key) {
+    const pl = DSP.etsPoolAdd(pool, per.P, key);
+    const L = DSP.etsLock(pl.P, n, Math.floor(n / 4));
+    if (L && (!dr.cyc || pl.list.length >= 3)) return { pool: pl, P: L.p / L.q, lock: L, cyc: null };
+    if (dr.cyc) return { pool: pl, P: per.P, lock: null, cyc: dr.cyc };
+    return { pool: pl, P: pl.P, lock: null, cyc: null };
+  };
   // How well the record repeats, independent of the bin size: sort all samples by their position in the
   // period and look at the steps between neighbours. For a repeating signal neighbours agree except at the
   // few steep edges, so the median step is just noise; for a signal that does not repeat at this period

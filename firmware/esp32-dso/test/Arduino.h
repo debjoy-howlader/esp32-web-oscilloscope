@@ -1,5 +1,6 @@
 // Minimal host mock of the Arduino-ESP32 API, only for compiling/protocol-testing main.cpp on a PC.
 #pragma once
+#define _USE_MATH_DEFINES                 // M_PI with MinGW (Windows)
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -8,6 +9,8 @@
 #include <chrono>
 #include <thread>
 #include <string>
+#include <vector>
+#include <utility>
 #include <unistd.h>
 #include <fcntl.h>
 #ifndef ESP_ARDUINO_VERSION_MAJOR
@@ -43,14 +46,23 @@ static inline void pinMode(int, int) {}
 static inline void digitalWrite(int, int) {}
 static inline void delay(int ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
 static inline unsigned long millis() { return (unsigned long)(esp_timer_get_time() / 1000); }
+// Input: `in` holds every command; a gate (time in µs after t0, byte offset) holds back the bytes from that offset
+// on until its time has come, so a test can send a command while a capture runs ("@ms LINE" in the command file).
 struct SerialClass {
   std::string in; size_t pos = 0;
+  std::vector<std::pair<int64_t, size_t>> gates;
+  int64_t t0 = 0;
+  size_t limit() const {
+    const int64_t now = esp_timer_get_time() - t0;
+    for (const auto &g : gates) if (now < g.first) return g.second;
+    return in.size();
+  }
   void setRxBufferSize(size_t) {}
   void setTxBufferSize(size_t) {}
   void begin(uint32_t) {}
-  int available() { return (int)(in.size() - pos); }
-  int read() { return pos < in.size() ? (uint8_t)in[pos++] : -1; }
-  size_t write(const uint8_t *b, size_t n) { return fwrite(b, 1, n, stdout); }
+  int available() { const size_t l = limit(); return l > pos ? (int)(l - pos) : 0; }
+  int read() { return pos < limit() ? (uint8_t)in[pos++] : -1; }
+  size_t write(const uint8_t *b, size_t n) { size_t k = fwrite(b, 1, n, stdout); fflush(stdout); return k; }   // flushed: a test that stops a run on a timeout still gets everything sent
 };
 static SerialClass Serial;
 // LEDC: both API generations, with an ideal timer model (prints what was requested to stderr)

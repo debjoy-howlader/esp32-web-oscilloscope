@@ -1,20 +1,24 @@
 // End-to-end tests of the firmware's DMA engine on the PC (host build + simulated ADC). node dmatest.js
 const { execFileSync } = require('child_process');
 const fs = require('fs');
-const D = require('../../../js/dsp.js');
+const os = require('os');
+const path = require('path');
+const D = require('../../../docs/js/dsp.js');
+const TMP = path.join(os.tmpdir(), 'dt.txt');                            // command file for one run
+const HOST3 = path.join(process.env.HOST_BIN_DIR || __dirname, 'host3' + (process.platform === 'win32' ? '.exe' : ''));
 let fails = 0;
 const ok = (c, msg) => { console.log((c ? '  ok   ' : '  FAIL ') + msg); if (!c) fails++; };
 function run(cmds, loops, secs = 60, env = {}) {
-  fs.writeFileSync('/tmp/dt.txt', cmds.join('\n') + '\n');
+  fs.writeFileSync(TMP, cmds.join('\n') + '\n');
   let out;
-  try { out = execFileSync(__dirname + '/host3', ['/tmp/dt.txt', String(loops)], { env: Object.assign({}, process.env, env), maxBuffer: 1 << 28, timeout: secs * 1000, stdio: ['ignore', 'pipe', 'ignore'] }); }
+  try { out = execFileSync(HOST3, [TMP, String(loops)], { env: Object.assign({}, process.env, env), maxBuffer: 1 << 28, timeout: secs * 1000, stdio: ['ignore', 'pipe', 'ignore'] }); }
   catch (e) { if (!env.ALLOW_TIMEOUT || e.code !== 'ETIMEDOUT') throw e; out = e.stdout; }   // a capture that never triggers never returns
-  const got = { T: [], B: [], S: [] };
+  const got = { T: [], B: [], S: [], order: [] };       // order: every text ('T:...') and block ('B') in arrival order
   const p = new D.StreamParser((type, pl) => {
     const c = String.fromCharCode(type);
     if (c === 'H') got.hello = JSON.parse(Buffer.from(pl).toString());
-    else if (c === 'T') got.T.push(Buffer.from(pl).toString());
-    else if (c === 'B' || c === 'S') got[c].push(D.decodeData(type, pl));
+    else if (c === 'T') { const s = Buffer.from(pl).toString(); got.T.push(s); got.order.push('T:' + s); }
+    else if (c === 'B' || c === 'S') { got[c].push(D.decodeData(type, pl)); if (c === 'B') got.order.push('B'); }
   }, () => {});
   p.push(out); got.crc = p.stats.crcErr; return got;
 }
@@ -150,13 +154,50 @@ console.log('15. Sine generator command (DAC cosine, GPIO25/26 only; the host bu
 {
   g = run(['GEN pin=25 mode=sine f=1000 a=6 o=0', 'GEN pin=26 mode=sine f=50000 a=12', 'GEN pin=27 mode=sine f=1000', 'GEN pin=25 mode=sine f=50', 'GEN pin=25 mode=sine f=300000', 'GEN pin=25 mode=off'], 1);
   const t = g.T.filter(x => /^(ok|err) gen/.test(x));
-  ok(g.hello.ver === '1.5.1', 'firmware version ' + g.hello.ver);
+  ok(g.hello.ver === '1.5.2', 'firmware version ' + g.hello.ver);
   ok(/^ok gen sine pin=25 f=1000 a=6 o=0/.test(t[0] || ''), 'GPIO25 1 kHz accepted: ' + t[0]);
   ok(/^ok gen sine pin=26 f=50000 a=12/.test(t[1] || ''), 'GPIO26 50 kHz, 12 dB accepted: ' + t[1]);
   ok(/^err gen sine only on GPIO25 or GPIO26/.test(t[2] || ''), 'GPIO27 refused: ' + t[2]);
   ok(/^err gen sine f must be/.test(t[3] || '') && /^err gen sine f must be/.test(t[4] || ''), 'below 135 Hz and above 200 kHz refused');
   ok(/^ok gen off/.test(t[5] || ''), 'off: ' + t[5]);
   ok(g.T.some(x => /^ok gen sine/.test(x)) && t.length === 6, 'every command answered once (' + t.length + ')');
+}
+console.log('16. Commands during a capture (1.5.2): GEN, FORCE, PING are carried out without restarting it; new settings end it');
+// "@ms LINE" = the line arrives ms after start-up, i.e. while a capture is running. A GEN every 40 ms with a pre-trigger
+// of 150 ms: firmware that restarts the capture at every command never fills its pre-trigger memory, so never triggers.
+{
+  const gens = (from, to, step) => { const a = []; for (let t = from, k = 0; t <= to; t += step, k++) a.push(`@${t} GEN pin=25 mode=${k & 1 ? 'low' : 'high'}`); return a; };
+  const nGen = g => g.T.filter(x => /^ok gen (high|low)/.test(x)).length;
+  // GEN replies that came before the first capture frame = commands carried out while that capture ran
+  const genBefore = g => { let k = 0; for (const x of g.order) { if (x === 'B') return k; if (/^T:ok gen (high|low)/.test(x)) k++; } return k; };
+  // Few loop() calls on purpose: firmware that restarts the capture at each command uses one call per restart.
+  for (const [eng, ch, what] of [['dma', '33', 'DMA, 5 Hz square on GPIO33'], ['cpu', '32', 'analogRead, 26 Hz square on GPIO32']]) {
+    const sent = gens(10, 1400, 40);
+    g = run([cfg({ eng, ch, rate: 10000, pts: 2000, pre: 1500, mode: 'single', lvl: 2000 * 16 }), 'RUN', ...sent], 3, 20);
+    const b = g.B[0];
+    ok(g.B.length === 1 && (b.flags & 1) && (b.flags & 16), `${eng}: SINGLE triggers while a GEN arrives every 40 ms (${what}): ${g.B.length} capture, flags ${b && b.flags}`);
+    ok(b && v(b, b.trigIdx - 1) < 2000 && v(b, b.trigIdx) >= 2000 && b.trigIdx === 1500, `${eng}: trigger point on the crossing, full pre-trigger (index ${b && b.trigIdx})`);
+    ok(genBefore(g) >= 4 && nGen(g) <= sent.length, `${eng}: GENs carried out during the capture (${genBefore(g)} before its frame, ≥ 4 = the 150 ms pre-trigger), none twice (${nGen(g)} of ${sent.length})`);
+    ok(b && !(b.flags & 32), `${eng}: no gap flagged (GEN high/low takes microseconds): flags ${b && b.flags}`);
+    g = run([cfg({ eng, ch, rate: 10000, pts: 2000, pre: 1500, mode: 'normal', lvl: 2000 * 16 }), 'RUN', ...gens(10, 1400, 40)], 4, 20);
+    ok(g.B.length === 4 && g.B.every(x => x.flags & 1), `${eng}: Normal keeps triggering while GEN commands arrive: ${g.B.length} of 4 captures`);
+  }
+  for (const eng of ['dma', 'cpu']) {
+    // level above the signal: only FORCE can end this SINGLE; GENs keep arriving around it
+    g = run([cfg({ eng, ch: '33', rate: 10000, pts: 2000, pre: 1500, mode: 'single', lvl: 4000 * 16 }), 'RUN', ...gens(10, 290, 40), '@300 FORCE', ...gens(310, 1400, 40)], 2, 20);
+    ok(g.B.length === 1 && (g.B[0].flags & 2) && (g.B[0].flags & 16) && genBefore(g) >= 7, `${eng}: FORCE during SINGLE (GENs around it): one forced capture, flags ${g.B[0] && g.B[0].flags}, ${genBefore(g)} GENs carried out before it`);
+    g = run([cfg({ eng, ch: '33', rate: 10000, pts: 2000, pre: 1500, mode: 'single', lvl: 4000 * 16 }), 'RUN', '@250 PING', '@400 GEN pin=25 mode=high'], 1, 3, { ALLOW_TIMEOUT: 1 });
+    ok(g.T.includes('pong') && g.T.some(x => /^ok gen high/.test(x)) && g.B.length === 0, `${eng}: PING and GEN answered inside one waiting SINGLE, which keeps waiting (no capture)`);
+    g = run([cfg({ eng, ch: '33', rate: 10000, pts: 2000, pre: 1500, mode: 'single', lvl: 4000 * 16 }), 'RUN', '@300 ' + cfg({ id: 2, eng, ch: '33', rate: 10000, pts: 2000, pre: 1500, mode: 'auto', auto: 50, lvl: 4000 * 16 })], 4, 20);
+    const echo = g.T.filter(x => /^ok cfg id=2 /.test(x)).length;
+    ok(echo === 1 && g.B.length >= 1 && g.B.every(x => x.cfgId === 2 && (x.flags & 2)), `${eng}: a new CFG during SINGLE ends it and is carried out once: echo ${echo}, captures ${g.B.length} with id ${[...new Set(g.B.map(x => x.cfgId))]}`);
+    g = run([cfg({ eng, ch: '33', rate: 10000, pts: 2000, pre: 1500, mode: 'single', lvl: 4000 * 16 }), 'RUN', '@300 STOP', '@500 FORCE'], 40, 20);
+    ok(g.T.includes('ok stop') && g.B.length === 0, `${eng}: STOP during SINGLE stops it (a later FORCE gives no capture): ${g.B.length} captures`);
+  }
+  // a partial line must not be lost or mixed up when a capture ends between its bytes
+  g = run([cfg({ ch: '33', rate: 10000, pts: 2000, pre: 1500, mode: 'single', lvl: 4000 * 16 }), 'RUN', '@200 GEN pin=25 mode=high', '@200 PING', '@200 ' + cfg({ id: 3, ch: '33', mode: 'auto', auto: 50, lvl: 4000 * 16 }), '@200 RUN', '@200 PING'], 4, 20);
+  ok(g.T.filter(x => x === 'pong').length === 2 && g.T.some(x => /^ok cfg id=3 /.test(x)) && g.T.includes('ok run') && g.B.every(x => x.cfgId === 3) && g.B.length >= 1,
+    'GEN, PING, CFG, RUN, PING in one burst during a capture: all carried out in order, then captures with the new id');
 }
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);

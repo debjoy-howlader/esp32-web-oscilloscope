@@ -182,6 +182,7 @@ try { const u = (JSON.parse(localStorage.getItem('esp32scope.v1') || '{}') || {}
           <div class="row"><span class="k">Draw</span><div class="seg" id="segDraw" data-opts="lines:Lines,dots:Dots"></div>
             <select id="selWidth" title="Line width"><option value="1">thin</option><option value="1.5">normal</option><option value="2.5">bold</option></select></div>
           <div class="row"><span class="k">Persistence</span><div class="seg" id="segPersist" data-opts="off:Off,short:Short,long:Long,inf:∞"></div></div>
+          <div class="row"><span class="k">Grade</span><div class="seg" id="segGrade" data-opts="off:Off,heat:Heat,trace:Trace" data-tips="Normal traces|Colour shows how often the trace passed each point: blue rarely, red in every capture|Each trace in its own colour, brighter where it passed more often"></div></div>
           <div class="row"><span class="k">Grid</span><div class="seg" id="segGrid" data-opts="full:Full,cross:Axes,none:None"></div>
             <label class="chk"><input type="checkbox" id="chkLabels"> Labels</label></div>
           <div class="row"><span class="k">Body</span><select id="selBody"><option value="neutral-red">Neutral · red</option><option value="neutral-blue">Neutral · blue</option></select></div>

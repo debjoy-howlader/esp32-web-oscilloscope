@@ -965,6 +965,72 @@
     return null;
   };
 
+  // ---------- colour-graded persistence ----------
+  // A grade map counts, for every screen pixel, in how many captures a trace passed through it. A capture
+  // adds at most 1 to a pixel (a stamp per pixel remembers the last capture that touched it), so a steep
+  // edge crossing the same pixel many times still counts once. n = the number of captures (it decays
+  // together with the counts), so cnt / n is the fraction of captures that reached the pixel.
+  DSP.gradeNew = function (w, h) {
+    return { w, h, cnt: new Float32Array(w * h), stamp: new Uint32Array(w * h), cap: 0, n: 0 };
+  };
+  DSP.gradeBegin = function (G) { G.cap++; G.n += 1; };
+  function gradeHit(G, x, y) {
+    const k = y * G.w + x;
+    if (G.stamp[k] !== G.cap) { G.stamp[k] = G.cap; G.cnt[k] += 1; }
+  }
+  // One straight segment from (x0, y0) to (x1, y1), in map pixels, clipped to the rectangle
+  // [bx0, bx1) × [by0, by1). Every pixel the segment passes is hit once (no gaps on steep edges).
+  const gP = new Float64Array(4), gQ = new Float64Array(4);
+  DSP.gradeSeg = function (G, x0, y0, x1, y1, bx0, by0, bx1, by1) {
+    if (!(x0 === x0 && y0 === y0 && x1 === x1 && y1 === y1)) return;
+    // Liang–Barsky clipping against the box (the far edge is exclusive: shrink it by a hair)
+    const xa = bx0, xb = bx1 - 1e-6, ya = by0, yb = by1 - 1e-6, dx = x1 - x0, dy = y1 - y0;
+    let u0 = 0, u1 = 1;
+    const P = gP, Q = gQ;
+    P[0] = -dx; P[1] = dx; P[2] = -dy; P[3] = dy; Q[0] = x0 - xa; Q[1] = xb - x0; Q[2] = y0 - ya; Q[3] = yb - y0;
+    for (let i = 0; i < 4; i++) {
+      if (P[i] === 0) { if (Q[i] < 0) return; continue; }
+      const r = Q[i] / P[i];
+      if (P[i] < 0) { if (r > u1) return; if (r > u0) u0 = r; } else { if (r < u0) return; if (r < u1) u1 = r; }
+    }
+    const ax = x0 + u0 * dx, ay = y0 + u0 * dy, cx = x0 + u1 * dx, cy = y0 + u1 * dy;
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(cx - ax), Math.abs(cy - ay)) * 2));
+    for (let s = 0; s <= steps; s++) {
+      const f = s / steps, x = Math.floor(ax + (cx - ax) * f), y = Math.floor(ay + (cy - ay) * f);
+      if (x >= bx0 && x < bx1 && y >= by0 && y < by1) gradeHit(G, x, y);
+    }
+  };
+  DSP.gradeDot = function (G, x, y, bx0, by0, bx1, by1) {
+    if (!(x === x && y === y)) return;
+    x = Math.floor(x); y = Math.floor(y);
+    if (x >= bx0 && x < bx1 && y >= by0 && y < by1) gradeHit(G, x, y);
+  };
+  // Fading persistence: counts and n shrink by factor f (0…1). Counts below 0.02 are dropped, so a
+  // single old hit disappears after ln(50) ≈ 3.9 time constants instead of lingering for ever.
+  DSP.gradeDecay = function (G, f) {
+    const c = G.cnt;
+    for (let i = 0; i < c.length; i++) { const v = c[i]; if (v) c[i] = v * f < 0.02 ? 0 : v * f; }
+    G.n *= f;
+  };
+  // Brightness level 0…1 of a pixel: logarithmic, so a pixel reached once in 1000 captures stays visible.
+  // 0 only for a pixel never reached; any reached pixel gets at least `floor`.
+  DSP.gradeLevel = function (c, n, floor = 0.06) {
+    if (!(c > 0)) return 0;
+    const v = Math.log1p(c) / Math.log1p(Math.max(n, c, 1));
+    return floor + (1 - floor) * Math.min(1, v);
+  };
+  // Heat palette: 256 RGB triples from blue (rare) through cyan, green, yellow to red (every capture).
+  DSP.gradeHeat = (function () {
+    const S = [[0, 16, 48, 255], [0.25, 0, 200, 255], [0.5, 32, 224, 64], [0.75, 255, 224, 0], [1, 255, 32, 0]];
+    const lut = new Uint8Array(256 * 3);
+    for (let i = 0; i < 256; i++) {
+      const f = i / 255; let k = 0; while (k < S.length - 2 && f > S[k + 1][0]) k++;
+      const a = S[k], b = S[k + 1], u = (f - a[0]) / (b[0] - a[0]);
+      for (let j = 0; j < 3; j++) lut[i * 3 + j] = Math.round(a[j + 1] + (b[j + 1] - a[j + 1]) * u);
+    }
+    return lut;
+  })();
+
   // ---------- autoset helpers ----------
   DSP.estimate = function (t, y, i0, i1) {
     const m = DSP.measure(t, y, i0, i1);

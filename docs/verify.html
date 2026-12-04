@@ -40,7 +40,7 @@
   <a href="#c">C. Voltage (DC)</a>
   <a href="#d">D. Time and frequency</a>
   <a href="#e">E. Trigger</a>
-  <a href="#f">F. Acquire modes</a>
+  <a href="#f">F. Acquire modes and colour grade</a>
   <a href="#g">G. Measurements and math</a>
   <a href="#h">H. Probe library and text</a>
   <a href="#i">I. Robustness</a>
@@ -93,7 +93,7 @@
 <tr><td>Start, stop, single capture</td><td>The four large keys at the top right: <b>RUN</b> (toggles RUN / STOP), <b>SINGLE</b>, <b>AUTO</b> (automatic setup), <b>FORCE</b> (capture now, without a trigger).</td></tr>
 <tr><td>Read the status</td><td>The bar above the screen: first chip = run state (RUN / STOP / SINGLE), second chip = trigger state (<i>Trig'd</i>, <i>Wait</i>, <i>Auto</i> = untriggered, <i>Roll</i>), then time base, delay (Position), sample rate (Sa), points and trigger settings. Frames per second are at the right end.</td></tr>
 <tr><td>Signal generator</td><td>Gen tab: Pin, mode (Off, High, Low, Square, Sine), Frequency, Duty (Sine: Amplitude). High and Low are steady levels, like a bench generator's DC output.</td></tr>
-<tr><td>Change how traces are drawn</td><td>Display tab: Layout (Single / Split / Stack), Draw (Lines / Dots), Persistence, Grid, Labels.</td></tr>
+<tr><td>Change how traces are drawn</td><td>Display tab: Layout (Single / Split / Stack), Draw (Lines / Dots), Persistence, Grade, Grid, Labels.</td></tr>
 </table></div>
 
 <!-- ============================================================ A -->
@@ -449,7 +449,7 @@
 
 <!-- ============================================================ F -->
 <p class="stage">Stage F</p>
-<h2 id="f">F. Acquire modes</h2>
+<h2 id="f">F. Acquire modes and colour grade</h2>
 <p>Background for the whole stage: <a href="fundamentals.html#decimation">decimation</a>, <a href="fundamentals.html#modes">acquire modes</a> and <a href="fundamentals.html#ets">ETS</a>.</p>
 
 <div class="test" id="f1">
@@ -503,6 +503,20 @@
 </ol>
 <div class="pass"><p><b>Pass:</b> Normal: a polygon of about 5 points per period, Pk-Pk ≈ 1.46–1.49 V (peaks missed). ETS: a smooth sine, Pk-Pk 1.55–1.58 V, period ≈ 20.0 µs (≈ 50.0 kHz: the generator's frequency comes in ≈ 130.6 Hz steps, and each step is about 0.1 % uncertain), Acquire line "follows the source's drift", spread below ≈ 15 mV up to 100 kHz (test board, v1.10.3: 50 kHz Pk-Pk 1.564 V, period 19.990 µs, spread 4.1 mV; 5 kHz 4.9638 kHz, 2.1 mV; 20 kHz 19.989 kHz, 3.1 mV). 120 kHz: <b>ETS: signal too fast</b>. Typing 100 000 gives step 766 = 100 040 Hz, just above ETS's limit of 2.5 samples per period at 250 kSa/s: it also says <i>signal too fast</i>. That is the limit doing its job, not a fault. Pk-Pk halves with each amplitude step (test board, Normal at 1 kHz: 1.593 / 0.787 / 0.395 V; at 50 kHz Normal 1.49 / 0.76 / 0.41 V). At 1 µs/div a narrow 0.2–0.3 V dip appears about 1–2 µs after t = 0: the DAC's glitch.</p></div>
 <p class="see">Background: <a href="fundamentals.html#ets-drift">sources that drift</a>, <a href="fundamentals.html#gen-sine">the DAC sine</a>.</p>
+</div>
+
+<div class="test" id="f5">
+<h3>F5 · Colour grade counts captures and shows rare events</h3>
+<div class="meta"><b>Checks</b><span>That colour grading counts each capture once without slowing the scope, that it shows noise and rare events, and how Noise reject removes glitch-triggered captures</span><b>Wiring</b><span>Direct: <code>GPIO25 → 1 kΩ → GPIO34</code>. Firmware 1.5.0 or newer.</span></div>
+<ol>
+<li>Connect. CH1 on (500 mV/div, position −3.3 div), CH2 off. Gen: pin GPIO25, <b>Sine</b>, type <b>914</b> Hz (becomes 914.2 Hz), Amplitude <b>±0.8 V</b>. Trig/Acq: CH1, ↑ Rise, 1.65 V, Auto, Noise reject <b>off</b>, Acquire <b>Normal</b>. Time/div <b>500 µs</b>. Note frames/s at the right end of the status bar.</li>
+<li>Display → Grade → <b>Heat</b> (Persistence switches to ∞). Data → <b>Clear history</b>. Wait 90 s. Note the capture count in the screen's top right corner, frames/s, and the colours.</li>
+<li>Trig/Acq: tick <b>Noise reject</b>. Data → Clear history. Wait 90 s and look again.</li>
+<li>Display → Grade <b>Trace</b>, then Persistence <b>Long</b>: wait 10 s and note the count.</li>
+<li>Grade Off, Persistence Off, Noise reject off, Gen Off.</li>
+</ol>
+<div class="pass"><p><b>Pass:</b> frames/s the same with and without grading (test board: 36.6 /s); the count grows by one per capture (test board: 3271 after 90 s). The sine is red with a thin green-blue noise fringe; short green spikes down to ≈ 1.1 V sit at each falling crossing (the generator's glitch, caught in only some captures); a faint blue upside-down sine appears after a minute or so (test board: 6 of 3271 captures). With Noise reject the blue copy stays away (test board: 0 of 4363) and the spikes remain. Trace: the sine in CH1's colour. Long: the count settles near frames/s × 1.5 (test board ≈ 55, shown as “≈”).</p></div>
+<p class="see">Background: <a href="fundamentals.html#disp-grade">colour grading</a>, <a href="fundamentals.html#trig-hyst">noise and hysteresis</a>; details: <a href="reference.html#cur">reference §6</a>.</p>
 </div>
 
 <!-- ============================================================ G -->
@@ -664,6 +678,7 @@
 <tr><td>F2</td><td>AC RMS Normal / Average 16 / Hi-Res</td><td>Average, Hi-Res lower</td><td class="blank"></td><td class="blank"></td></tr>
 <tr><td>F3</td><td>Rise Normal / ETS (30 901 Hz); locked at 10 kHz</td><td>≈ 3.2 µs / 20–45 ns; warning</td><td class="blank"></td><td class="blank"></td></tr>
 <tr><td>F4</td><td>Sine 50 kHz ±0.8 V: Pk-Pk Normal / ETS; 120 kHz</td><td>≈ 1.46 V / 1.55–1.58 V; “too fast”</td><td class="blank"></td><td class="blank"></td></tr>
+<tr><td>F5</td><td>Colour grade: frames/s with / without; blue copy without / with Noise reject</td><td>same; a few captures / none</td><td class="blank"></td><td class="blank"></td></tr>
 <tr><td>G1</td><td>τ measured / expected</td><td>±5 %</td><td class="blank"></td><td class="blank"></td></tr>
 <tr><td>G2</td><td>Peak M1 / M2, M1 mean</td><td>±10 %, ≈ 0</td><td class="blank"></td><td class="blank"></td></tr>
 <tr><td>G3</td><td>Area / C·ΔV</td><td>±10 %</td><td class="blank"></td><td class="blank"></td></tr>
@@ -671,7 +686,7 @@
 <tr><td>G5</td><td>Rebuilt sine (M1) vs CH1: Freq, Pk-Pk; 60° lead</td><td>equal; peaks 1/6 period earlier</td><td class="blank"></td><td class="blank"></td></tr>
 <tr><td>H1</td><td>τ (probe example)</td><td>≈ 10 s</td><td class="blank"></td><td class="blank"></td></tr>
 </table></div>
-<p class="lead" style="margin-top:40px;font-size:14px">ESP32 Web Oscilloscope v1.12.0 · verification guide 2.3.0</p>
+<p class="lead" style="margin-top:40px;font-size:14px">ESP32 Web Oscilloscope v1.13.0 · verification guide 2.4.0</p>
 
 </main>
 

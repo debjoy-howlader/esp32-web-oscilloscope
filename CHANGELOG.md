@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.13.0 (2026-12-04), firmware 1.5.2 (unchanged)
+
+### Added
+- **Colour-graded persistence** (Display → Grade: Off, Heat, Trace). Every screen point counts in how many captures the trace passed through it, and the count becomes a colour: **Heat** from blue (rare) to red (every capture), **Trace** in each trace's own colour, brighter where it passes more often. The scale is logarithmic, so a point reached once in a thousand captures stays visible. Persistence sets how long the history lasts (picking a grade with Persistence Off sets ∞); the counts restart when the view changes, and the screen's corner shows how many captures the picture holds. Works with lines, dots, Peak, ETS and X-Y; the FFT pane is not graded; off in roll mode. Test board (914 Hz sine through 1 kΩ): every capture counted once (743 of 743 in 20 s), 36.6 captures/s with and without grading; it showed the generator's glitch caught in only some captures, and 6 of 3271 captures triggered by that glitch on the falling slope (gone with Noise reject: 0 of 4363).
+
+### Changed
+- Self-test: 54 checks (new: a capture counts once per pixel; steep and slanted lines leave no holes; a one-off glitch stays visible; fading follows the persistence time constant).
+
+### Documents
+- Fundamentals: new §14.5 (colour grading: how often, not just where) with figure 40 from the test board; later figures renumbered 41–48; glossary entry. Reference §6 (counting rules, scale, fading, what restarts the count). User guide §6.9 (Grade). Verification guide 2.4.0: new test F5 (colour grade); stage F renamed "Acquire modes and colour grade". Home page feature card.
+
 ## 1.12.0 (2026-12-03), firmware 1.5.2
 
 ### Fixed

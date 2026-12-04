@@ -536,6 +536,46 @@
     return eq(DSP.fmtSI(0.5, 'V', 3, true), '500 mV', '0.5 V');
   });
 
+  // ================================================================ colour-graded persistence
+  add('Colour grade', 'A capture counts once per pixel', 'A trace that crosses the same pixel several times in one capture (a steep edge drawn there and back) adds 1, not 3, so the colour means “reached in this fraction of captures”.', () => {
+    const G = DSP.gradeNew(20, 20);
+    DSP.gradeBegin(G);
+    DSP.gradeSeg(G, 5.5, 1.5, 5.5, 18.5, 0, 0, 20, 20); DSP.gradeSeg(G, 5.5, 18.5, 5.5, 1.5, 0, 0, 20, 20); DSP.gradeSeg(G, 5.5, 1.5, 5.5, 18.5, 0, 0, 20, 20);
+    eq(G.cnt[10 * 20 + 5], 1, 'count after one capture');
+    DSP.gradeBegin(G); DSP.gradeSeg(G, 5.5, 1.5, 5.5, 18.5, 0, 0, 20, 20);
+    eq(G.cnt[10 * 20 + 5], 2, 'count after two captures');
+    return eq(G.n, 2, 'captures n');
+  });
+  add('Colour grade', 'Steep and slanted lines leave no holes', 'A vertical jump of 50 pixels between two samples and a diagonal line both hit every row they span, and nothing outside the pane is touched.', () => {
+    const G = DSP.gradeNew(60, 60);
+    DSP.gradeBegin(G);
+    DSP.gradeSeg(G, 10.5, 5.5, 11.5, 55.5, 0, 0, 30, 60);          // nearly vertical edge
+    for (let y = 6; y <= 55; y++) if (!(G.cnt[y * 60 + 10] || G.cnt[y * 60 + 11])) throw new Error(`hole in the edge at row ${y}`);
+    DSP.gradeSeg(G, 0.5, 0.5, 59.5, 59.5, 0, 0, 30, 60);           // diagonal, clipped at x = 30
+    for (let y = 1; y < 30; y++) if (!G.cnt[y * 60 + y]) throw new Error(`hole in the diagonal at ${y}`);
+    let outside = 0; for (let y = 0; y < 60; y++) for (let x = 30; x < 60; x++) outside += G.cnt[y * 60 + x];
+    return eq(outside, 0, 'hits outside the pane');
+  });
+  add('Colour grade', 'A one-off glitch stays visible', 'After 1000 captures a pixel reached in every capture gets the top colour, and a pixel reached only once still gets a visible level instead of vanishing (logarithmic scale).', () => {
+    const top = DSP.gradeLevel(1000, 1000), once = DSP.gradeLevel(1, 1000), never = DSP.gradeLevel(0, 1000), half = DSP.gradeLevel(500, 1000);
+    near(top, 1, 1e-12, 'level of 1000 / 1000');
+    eq(never, 0, 'level of a pixel never reached');
+    if (!(once >= 0.06 && once < 0.2)) throw new Error(`level of 1 / 1000 = ${once}, expected visible but dim (0.06…0.2)`);
+    if (!(half > 0.85 && half < 1)) throw new Error(`level of 500 / 1000 = ${half}`);
+    return `levels: 1000/1000 → ${top.toFixed(2)}, 500/1000 → ${half.toFixed(2)}, 1/1000 → ${once.toFixed(3)}, never → 0`;
+  });
+  add('Colour grade', 'Fading follows the persistence time constant', 'With Long persistence (τ = 1.5 s) a count left alone for 1.5 s falls to 1/e of its value, whatever the frame rate; n fades with it, and a lone old hit is gone after about 4 τ.', () => {
+    const run = (dt) => { const G = DSP.gradeNew(2, 1); DSP.gradeBegin(G); G.cnt[0] = 10; G.cnt[1] = 1; for (let t = 0; t < 1.5 - 1e-9; t += dt) DSP.gradeDecay(G, Math.exp(-dt / 1.5)); return G; };
+    const a = run(0.02), b = run(0.1);
+    near(a.cnt[0], 10 / Math.E, 1e-3, 'count after τ at 50 frames/s');
+    near(b.cnt[0], 10 / Math.E, 1e-3, 'count after τ at 10 frames/s');
+    near(a.n, 1 / Math.E, 1e-4, 'n after τ');
+    const G = DSP.gradeNew(1, 1); DSP.gradeBegin(G); G.cnt[0] = 1;
+    let t = 0; while (G.cnt[0] && t < 20) { DSP.gradeDecay(G, Math.exp(-0.05 / 1.5)); t += 0.05; }
+    if (!(t > 3.5 * 1.5 && t < 4.3 * 1.5)) throw new Error(`lone hit lasted ${t.toFixed(2)} s, expected ≈ 3.9 τ = 5.9 s`);
+    return `after τ: ${a.cnt[0].toFixed(4)} (50 fps), ${b.cnt[0].toFixed(4)} (10 fps), expected ${(10 / Math.E).toFixed(4)}; lone hit gone after ${t.toFixed(2)} s`;
+  });
+
   function run() {
     const results = [];
     for (const t of T) {

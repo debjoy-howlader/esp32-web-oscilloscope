@@ -57,7 +57,7 @@
     meas: [{ src: 'CH1', type: 'pp' }, { src: 'CH2', type: 'freq' }, { src: 'CH1', type: 'rise' }],
     stats: false, peaks: false, readout: 4,
     cur: { mode: 'off', src: 'CH1', a: null, b: null, va: null, vb: null },
-    disp: { layout: 'single', draw: 'lines', persist: 'off', grid: 'full', labels: true, width: 1.5, xy: ['CH1', 'CH2'] },
+    disp: { layout: 'single', draw: 'lines', persist: 'off', grade: 'off', grid: 'full', labels: true, width: 1.5, xy: ['CH1', 'CH2'] },
     fft: { on: false, src: 'CH1', top: 10, dbdiv: 10, span: 1 },
     acq: { mode: 'hires', avg: 8, mem: 'auto', eng: 'dma' },
     gen: { pin: 25, mode: 'off', f: 200, fs: 914.2, d: 50, a: 6 },   // f: square, fs: sine (a whole number of steps, DSP.sineSnap)
@@ -1058,6 +1058,8 @@
   }
   function drawTraces(panes, now) {
     const g = gT, P = RT.P;
+    if (gradeActive()) { drawGraded(panes, now); return; }
+    RT.grade = null;
     const pers = S.disp.persist;
     if (pers === 'off' || RT.clearTraces) { g.clearRect(0, 0, W, H); RT.clearTraces = false; RT.fadeAcc = 0; }
     else if (pers !== 'inf') {
@@ -1094,10 +1096,146 @@
       g.restore();
     }
   }
+  // ---------------------------------------------------------------- colour-graded persistence (1.13.0)
+  // Every pixel counts in how many captures a trace passed through it (DSP.gradeSeg); the colour shows that
+  // fraction on a logarithmic scale. Only new captures are counted (a new block from the firmware, a new ETS
+  // record, a new trigger or new data on a text stream), not screen redraws. Any change of the view (time/div,
+  // position, volts/div, layout, traces...) starts the count again, because old counts no longer line up.
+  const gradeWanted = () => S.disp.grade !== 'off' && S.disp.persist !== 'off';
+  const gradeActive = () => gradeWanted() && !rollActive();      // a scrolling picture cannot be counted
+  function gradeCapKey() {
+    if (RT.proto === 'dso' && !rollActive()) return RT.block;
+    return RT.rec ? RT.rec.ref : null;
+  }
+  function gradeViewKey(panes) {
+    return JSON.stringify([W, H, S.disp.grade, S.disp.draw, S.disp.persist, S.ui.screen, layoutEff(), S.disp.xy, S.tdiv, S.hpos,
+      panes.map(p => [p.kind, p.y, p.h, p.traces]), S.ch, S.math, S.consts, S.dwin, S.acq.mode, S.src]);
+  }
+  const rgbCache = {};
+  function rgbOf(col) {
+    if (rgbCache[col]) return rgbCache[col];
+    const c = document.createElement('canvas').getContext('2d'); c.fillStyle = '#000'; c.fillStyle = col;
+    const s = c.fillStyle, m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(s), r = /rgba?\(([^)]+)\)/.exec(s);
+    const v = m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : r ? r[1].split(',').slice(0, 3).map(Number) : [255, 255, 255];
+    return (rgbCache[col] = v);
+  }
+  function gradeCapture(Gs, panes, heat) {
+    const P = RT.P, rec = P.rec, dots = S.disp.draw === 'dots';
+    const begun = new Set();
+    const mapFor = id => {
+      const k = heat ? '*' : id;
+      const m = Gs.maps[k] || (Gs.maps[k] = DSP.gradeNew(W, H));
+      if (!begun.has(k)) { begun.add(k); DSP.gradeBegin(m); }
+      return m;
+    };
+    for (const p of panes) {
+      const bx0 = p.x, by0 = p.y, bx1 = p.x + p.w, by1 = p.y + p.h;
+      if (p.kind === 'time') {
+        const a = Math.max(0, P.i0 - 1), b = Math.min(P.n, P.i1 + 1), t = P.t, sparse = (b - a) < p.w / 3;
+        for (const id of p.traces) {
+          const arr = arrOf(id); if (!arr) continue;
+          const G = mapFor(id), { X, Y } = paneMap(p, id), x = idInfo(id);
+          const xoff = (x.kind === 'ch' && rec.kind === 'block' && rec.slotOf[x.i] > 0) ? rec.slotOf[x.i] * rec.skew : 0;
+          if (x.kind === 'ch' && P.lo[x.i]) {                    // Peak: the min…max band of every point
+            const lo = P.lo[x.i], hi = P.hi[x.i];
+            for (let i = a; i < b; i++) {
+              const u = X(t[i] + xoff);
+              DSP.gradeSeg(G, u, Y(lo[i]), u, Y(hi[i]), bx0, by0, bx1, by1);
+              if (i > a) { const u0 = X(t[i - 1] + xoff); DSP.gradeSeg(G, u0, Y(hi[i - 1]), u, Y(hi[i]), bx0, by0, bx1, by1); DSP.gradeSeg(G, u0, Y(lo[i - 1]), u, Y(lo[i]), bx0, by0, bx1, by1); }
+            }
+            continue;
+          }
+          let pu = NaN, pv = NaN;
+          for (let i = a; i < b; i++) {
+            const v = arr[i];
+            if (!(v === v)) { pu = NaN; continue; }
+            const u = X(t[i] + xoff), w = Y(v);
+            if (dots) {                                          // 2 × 2 px dots, 3 × 3 when few (like the normal dots)
+              const r = sparse ? 3 : 2, u0 = u - r / 2 + 0.5, w0 = w - r / 2 + 0.5;
+              for (let jx = 0; jx < r; jx++) for (let jy = 0; jy < r; jy++) DSP.gradeDot(G, u0 + jx, w0 + jy, bx0, by0, bx1, by1);
+            } else if (pu === pu) DSP.gradeSeg(G, pu, pv, u, w, bx0, by0, bx1, by1);
+            else DSP.gradeDot(G, u, w, bx0, by0, bx1, by1);
+            pu = u; pv = w;
+          }
+        }
+      } else if (p.kind === 'xy') {
+        const m = xyMapper(p); if (!m) continue;
+        const G = mapFor('XY');
+        let pu = NaN, pv = NaN;
+        for (let i = m.i0; i < m.i1; i++) {
+          if (!m.pt(i)) { pu = NaN; continue; }
+          if (dots) { for (let jx = 0; jx < 2; jx++) for (let jy = 0; jy < 2; jy++) DSP.gradeDot(G, m.u - 0.5 + jx, m.v - 0.5 + jy, bx0, by0, bx1, by1); }
+          else if (!(pu === pu)) DSP.gradeDot(G, m.u, m.v, bx0, by0, bx1, by1);
+          else DSP.gradeSeg(G, pu, pv, m.u, m.v, bx0, by0, bx1, by1);
+          pu = m.u; pv = m.v;
+        }
+      }
+    }
+  }
+  function gradeCompose(Gs, heat) {
+    const cv = RT.gradeCv || (RT.gradeCv = document.createElement('canvas'));
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const cx = cv.getContext('2d');
+    if (!Gs.img || Gs.img.width !== W || Gs.img.height !== H) Gs.img = cx.createImageData(W, H);
+    const d = Gs.img.data, FL = 0.06;
+    d.fill(0);
+    let nShown = 0;
+    if (heat) {
+      const m = Gs.maps['*'], L = DSP.gradeHeat;
+      if (m) {
+        nShown = m.n;
+        const c = m.cnt, ln = Math.log1p(Math.max(m.n, 1));
+        for (let k = 0; k < c.length; k++) {
+          const v = c[k]; if (!v) continue;
+          const j = Math.round((FL + (1 - FL) * Math.min(1, Math.log1p(v) / ln)) * 255) * 3, o = k * 4;
+          d[o] = L[j]; d[o + 1] = L[j + 1]; d[o + 2] = L[j + 2]; d[o + 3] = 255;
+        }
+      }
+    } else {
+      // each trace in its own colour, opacity = level; later traces (CH1…CH4, M1…M4) are laid over earlier ones
+      for (const id of [...IDS, 'XY']) {
+        const m = Gs.maps[id]; if (!m) continue;
+        nShown = Math.max(nShown, m.n);
+        const [r, gg, b] = rgbOf(id === 'XY' ? SC.xy : colorOf(id)), c = m.cnt, ln = Math.log1p(Math.max(m.n, 1));
+        for (let k = 0; k < c.length; k++) {
+          const v = c[k]; if (!v) continue;
+          const a = FL + (1 - FL) * Math.min(1, Math.log1p(v) / ln), o = k * 4, da = d[o + 3] / 255, oa = a + da * (1 - a);
+          d[o] = (r * a + d[o] * da * (1 - a)) / oa; d[o + 1] = (gg * a + d[o + 1] * da * (1 - a)) / oa; d[o + 2] = (b * a + d[o + 2] * da * (1 - a)) / oa;
+          d[o + 3] = oa * 255;
+        }
+      }
+    }
+    cx.putImageData(Gs.img, 0, 0);
+    RT.gradeN = nShown;
+  }
+  function drawGraded(panes, now) {
+    const g = gT, P = RT.P, heat = S.disp.grade === 'heat';
+    const Gs = RT.grade || (RT.grade = { key: '', maps: {}, last: undefined, tDecay: now, dirty: true, img: null });
+    const key = gradeViewKey(panes);
+    if (key !== Gs.key || RT.clearTraces) { Gs.key = key; Gs.maps = {}; Gs.last = undefined; Gs.tDecay = now; Gs.dirty = true; RT.clearTraces = false; RT.gradeN = 0; }
+    if (S.disp.persist !== 'inf') {                              // fading: counts and the capture total shrink together
+      const dt = (now - Gs.tDecay) / 1000;
+      if (dt >= 0.05) {
+        const f = Math.exp(-Math.min(dt, 5) / (S.disp.persist === 'short' ? 0.25 : 1.5));
+        for (const k in Gs.maps) DSP.gradeDecay(Gs.maps[k], f);
+        Gs.tDecay = now; Gs.dirty = true;
+      }
+    } else Gs.tDecay = now;
+    const ck = gradeCapKey();
+    if (P && P.n && ck !== null && ck !== undefined && ck !== Gs.last) { Gs.last = ck; gradeCapture(Gs, panes, heat); Gs.dirty = true; }
+    if (Gs.dirty) { gradeCompose(Gs, heat); Gs.dirty = false; }
+    g.clearRect(0, 0, W, H);
+    if (RT.gradeCv) g.drawImage(RT.gradeCv, 0, 0, W, H);
+    // the FFT pane is not graded: drawn as usual
+    for (const p of panes) if (p.kind === 'fft' && P && P.n) { g.save(); g.beginPath(); g.rect(p.x, p.y, p.w, p.h); g.clip(); drawFFT(g, p); g.restore(); }
+  }
+
   function xyBox(p) { const s = Math.min(p.w, p.h); return { x0: p.x + (p.w - s) / 2, y0: p.y + (p.h - s) / 2, s }; }
-  function drawXY(g, p) {
+  // X-Y point mapping, shared by the drawing and the colour grade: m.pt(i) sets m.u, m.v (pixels) and
+  // returns true, or returns false when point i has no value
+  function xyMapper(p) {
     const P = RT.P, [ix, iy] = S.disp.xy, ax = arrOf(ix), ay = arrOf(iy);
-    if (!ax || !ay) return;
+    if (!P || !ax || !ay) return null;
     const { x0, y0, s } = xyBox(p), d = s / 8;
     const dx = divOf(ix), px = posOf(ix), dy = divOf(iy), py = posOf(iy);
     const X = v => x0 + s / 2 + (v / dx + px) * d, Y = v => y0 + s / 2 - (v / dy + py) * d;
@@ -1114,16 +1252,22 @@
       return arr[j0] + (arr[j0 + 1] - arr[j0]) * f;
     };
     const ox = -lagOf(ix), oy = -lagOf(iy);
+    const m = { i0: P.i0, i1: P.i1, u: 0, v: 0,
+      pt: i => { const a = at(ax, i, ox), b = at(ay, i, oy); if (!(a === a && b === b)) return false; m.u = X(a); m.v = Y(b); return true; } };
+    return m;
+  }
+  function drawXY(g, p) {
+    const m = xyMapper(p);
+    if (!m) return;
     g.strokeStyle = g.fillStyle = SC.xy;
     if (S.disp.draw === 'dots') {
-      for (let i = P.i0; i < P.i1; i++) { const a = at(ax, i, ox), b = at(ay, i, oy); if (a === a && b === b) g.fillRect(X(a) - 1, Y(b) - 1, 2, 2); }
+      for (let i = m.i0; i < m.i1; i++) if (m.pt(i)) g.fillRect(m.u - 1, m.v - 1, 2, 2);
       return;
     }
     g.beginPath(); let pen = false, xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity;
-    for (let i = P.i0; i < P.i1; i++) {
-      const a = at(ax, i, ox), b = at(ay, i, oy);
-      if (!(a === a && b === b)) { pen = false; continue; }
-      const u = X(a), v = Y(b);
+    for (let i = m.i0; i < m.i1; i++) {
+      if (!m.pt(i)) { pen = false; continue; }
+      const u = m.u, v = m.v;
       if (u < xmin) xmin = u; if (u > xmax) xmax = u; if (v < ymin) ymin = v; if (v > ymax) ymax = v;
       if (pen) g.lineTo(u, v); else { g.moveTo(u, v); pen = true; }
     }
@@ -1318,6 +1462,15 @@
           g.fillStyle = SC.msg; g.textAlign = 'center'; g.textBaseline = 'middle';
           ltext(g, 'X-Y: ' + [...new Set(miss)].map(id => idInfo(id).kind === 'ch' ? `${id} is off` : `no data from ${id}`).join(', '), p.x + p.w / 2, p.y + p.h / 2);
         }
+      }
+    }
+    // colour grade: how many captures the picture holds (≈ with fading persistence)
+    if (gradeWanted()) {
+      const p = panes.find(q => q.kind === 'time' || q.kind === 'xy');
+      if (p) {
+        const n = Math.round(RT.gradeN || 0);
+        g.font = '11px ui-monospace, Consolas, monospace'; g.fillStyle = SC.label2; g.textAlign = 'right'; g.textBaseline = 'top';
+        ltext(g, !gradeActive() ? 'Grade: off in roll mode' : `Grade · ${S.disp.persist === 'inf' ? '' : '≈'}${n} capture${n === 1 ? '' : 's'}`, p.x + p.w - 34, p.y + 4);
       }
     }
     drawCursors(panes);
@@ -1915,7 +2068,10 @@
     $('selXYy').addEventListener('change', e => { S.disp.xy[1] = e.target.value; changed(false); });
     seg('segDraw', () => S.disp.draw, v => { S.disp.draw = v; RT.clearTraces = true; changed(false); });
     $('selWidth').addEventListener('change', e => { S.disp.width = +e.target.value; changed(false); });
-    seg('segPersist', () => S.disp.persist, v => { S.disp.persist = v; RT.clearTraces = true; changed(false); });
+    seg('segPersist', () => S.disp.persist, v => { S.disp.persist = v; if (v === 'off') S.disp.grade = 'off'; RT.clearTraces = true; changed(false); });
+    // colour grade counts captures over the persistence time, so it needs persistence: picking a grade with
+    // Persistence Off switches it to ∞, and Persistence Off switches the grade off (both visible on the buttons)
+    seg('segGrade', () => S.disp.grade, v => { S.disp.grade = v; if (v !== 'off' && S.disp.persist === 'off') S.disp.persist = 'inf'; RT.clearTraces = true; changed(false); });
     seg('segGrid', () => S.disp.grid, v => { S.disp.grid = v; changed(false); });
     $('chkLabels').addEventListener('change', e => { S.disp.labels = e.target.checked; changed(false); });
     $('chkFft').addEventListener('change', e => { S.fft.on = e.target.checked; RT.clearTraces = true; changed(false); });

@@ -191,12 +191,12 @@
   }
   async function connectSerial() {
     if (!('serial' in navigator)) {
-      toast('This browser has no Web Serial. Use Chrome or Edge (or Firefox 151+) on a desktop computer.', true);
+      toast('This browser has no Web Serial. Use Edge, Chrome or Firefox (151+) on a desktop computer.', true);
       return;
     }
     let port;
     try { port = await navigator.serial.requestPort(); }
-    catch (e) { if (e.name !== 'NotFoundError') toast('Port selection failed: ' + e.message, true); return; }
+    catch (e) { if (e.name !== 'NotFoundError') toast('This browser refused the port list (' + e.message + '). Use Edge, Chrome or Firefox.', true); return; }
     try { await port.open({ baudRate: S.baud, bufferSize: 1 << 16 }); }
     catch (e) {
       toast('Could not open the port (' + e.message + '). Close any serial monitor; on Linux join the "dialout" group.', true);
@@ -1672,6 +1672,7 @@
 
   // ================================================================ interaction on the screen
   function hitAt(x, y) {
+    if (!RT.hit) return null;                                    // pointer over the screen before its first drawing
     for (let i = RT.hit.length - 1; i >= 0; i--) {
       const h = RT.hit[i];
       if (x < h.x0 || x > h.x1) continue;

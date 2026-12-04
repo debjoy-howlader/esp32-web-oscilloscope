@@ -101,7 +101,7 @@
 <tr><td>Signal generator</td><td>One output pin: high (3.3 V), low (0 V), square wave 0.01 Hz – 1 MHz, duty 0–100 % (square waves of 1 Hz and up are whole hertz), or (firmware 1.5.0) a sine from the DAC on GPIO25 / GPIO26, 130.6 Hz – 200 kHz in whole steps of ≈ 130.6 Hz (the app's Frequency field only offers those steps).</td><td>design</td></tr>
 <tr><td>Generator drive</td><td>3.3 V logic output; always use a series resistor (330 Ω minimum). The pin's current rating is in the ESP32 datasheet; this design assumes no more than about 10 mA.</td><td>design</td></tr>
 <tr><td>Link</td><td>USB serial, 921 600 baud, 8N1 (firmware). Text streams: any baud.</td><td>design</td></tr>
-<tr><td>Browser</td><td>Chrome or Edge on Windows, Linux or macOS (Web Serial); tested with Edge on Windows 11 and Helium (Chromium-based) on Ubuntu, not on macOS. Firefox desktop has Web Serial from version 151 (not tested with this app). Any browser for Demo and log files.</td><td>design</td></tr>
+<tr><td>Browser</td><td>Edge, Chrome or Firefox 151+ on Windows, Linux or macOS (Web Serial); tested with Edge and Firefox 161 on Windows 11 and Helium (Chromium-based) on Ubuntu, not on macOS. DuckDuckGo refuses USB ports. Any browser for Demo and log files.</td><td>design</td></tr>
 </table></div>
 
 <!-- ============================================================ 2 -->

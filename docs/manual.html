@@ -572,7 +572,8 @@ void loop() {
 <h2 id="trouble">8. Troubleshooting</h2>
 <div class="scroll"><table>
 <tr><th>Symptom</th><th>Cause and fix</th></tr>
-<tr><td>"This browser has no Web Serial"</td><td>Use Chrome or Edge on a desktop computer (Firefox for desktop has it from version 151, but this app has not been tested there). Phone browsers and Safari can only use Demo and Log file.</td></tr>
+<tr><td>"This browser has no Web Serial"</td><td>Use Edge, Chrome or Firefox (version 151 or later) on a desktop computer. Phone browsers and Safari can only use Demo and Log file.</td></tr>
+<tr><td>"This browser refused the port list"</td><td>The browser has Web Serial but does not let pages use USB ports (the DuckDuckGo browser does this: "Permission denied", no port list appears). Use Edge, Chrome or Firefox for the board; Demo and Log file still work.</td></tr>
 <tr><td>Port list is empty (Windows)</td><td>Install the USB-serial driver: Silicon Labs CP210x VCP or WCH CH340/CH9102, depending on the chip next to the USB socket. Try another cable: many are charge-only.</td></tr>
 <tr><td>Port list is empty (Linux)</td><td>Run <code>lsusb</code>. A CH340 (1a86:7523) that never appears as <code>/dev/ttyUSB0</code> is usually taken by <b>brltty</b>: <code>sudo apt remove brltty</code>, then replug. With the Chromium <i>snap</i>, run <code>sudo snap connect chromium:raw-usb</code> or use Google Chrome.</td></tr>
 <tr><td>"Could not open the port"</td><td>Another program has it: close the PlatformIO/Arduino serial monitor. On Linux also run <code>sudo usermod -aG dialout $USER</code> and log out and in once.</td></tr>

@@ -5,11 +5,18 @@
 ### Added
 - **Colour-graded persistence** (Display → Grade: Off, Heat, Trace). Every screen point counts in how many captures the trace passed through it, and the count becomes a colour: **Heat** from blue (rare) to red (every capture), **Trace** in each trace's own colour, brighter where it passes more often. The scale is logarithmic, so a point reached once in a thousand captures stays visible. Persistence sets how long the history lasts (picking a grade with Persistence Off sets ∞); the counts restart when the view changes, and the screen's corner shows how many captures the picture holds. Works with lines, dots, Peak, ETS and X-Y; the FFT pane is not graded; off in roll mode. Test board (914 Hz sine through 1 kΩ): every capture counted once (743 of 743 in 20 s), 36.6 captures/s with and without grading; it showed the generator's glitch caught in only some captures, and 6 of 3271 captures triggered by that glitch on the falling slope (gone with Noise reject: 0 of 4363).
 
+### Fixed
+- **A new version shows on the first visit.** The offline copy (service worker) used to show the saved page and fetch the new files in the background, so after an update the old page, without the new buttons, could appear until the second or third visit. It now asks the server first (a quick "not modified" when nothing changed) and uses the saved copy only offline or when the server does not answer within 4 s. The offline copy also no longer stores files from the browser's own short-term cache. Pages still on the old offline copy switch to the new one on their second visit.
+- Firefox: a formula like `-v1^2` gave "syntax error" instead of the hint to use brackets (`-(v1^2)`), because Firefox words that error differently.
+- Moving the pointer over the screen before its first drawing raised an error in the page.
+
 ### Changed
+- When a browser has Web Serial but refuses the port list (the DuckDuckGo browser does: "Permission denied"), Connect says so and names the browsers that work, instead of "Port selection failed".
 - Self-test: 54 checks (new: a capture counts once per pixel; steep and slanted lines leave no holes; a one-off glitch stays visible; fading follows the persistence time constant).
 
 ### Documents
 - Fundamentals: new §14.5 (colour grading: how often, not just where) with figure 40 from the test board; later figures renumbered 41–48; glossary entry. Reference §6 (counting rules, scale, fading, what restarts the count). User guide §6.9 (Grade). Verification guide 2.4.0: new test F5 (colour grade); stage F renamed "Acquire modes and colour grade". Home page feature card.
+- Browsers: Edge, Chrome or Firefox 151+ (tested on the board with Edge and Firefox 161 on Windows 11 and Helium on Ubuntu; every page also checked in Helium and DuckDuckGo on Windows); the DuckDuckGo browser refuses USB ports, so it can run only Demo and log files (README, reference §1, user guide troubleshooting, home page).
 
 ## 1.12.0 (2026-12-03), firmware 1.5.2
 

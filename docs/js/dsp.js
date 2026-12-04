@@ -676,7 +676,11 @@
     return { fn, used };
   };
   function syntaxHint(code, e) {
-    if (/\*\*/.test(code) && /Unary/.test(e.message)) return 'use brackets around powers, e.g. -(v1^2)';
+    // "-v1^2": a minus right before a power is a syntax error in JavaScript. Each browser words it differently,
+    // so test it directly: if the code parses once the powers are made products, the power was the problem.
+    if (e instanceof SyntaxError && /\*\*/.test(code)) {
+      try { new Function('"use strict"; return (' + code.replace(/\*\*/g, '*') + ');'); return 'use brackets around powers, e.g. -(v1^2)'; } catch (e2) { /* another mistake */ }
+    }
     if (e instanceof SyntaxError) return 'syntax error (missing operator or bracket?)';
     return e.message;
   }

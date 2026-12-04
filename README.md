@@ -43,7 +43,7 @@ On the website, and in `docs/`:
 ## Requirements
 
 - A classic ESP32 (ESP32-WROOM-32, DevKitC and similar). S2, S3, C3 and C6 boards are not supported.
-- Chrome or Edge on Windows, Linux or macOS (Web Serial). Tested with Edge on Windows 11 and Helium (Chromium-based) on Ubuntu; macOS and Google Chrome itself not tested on the board. Firefox for desktop added Web Serial in version 151; this app has not been tested in Firefox.
+- Edge, Chrome or Firefox (version 151 or later) on Windows, Linux or macOS (Web Serial). Tested with Edge and Firefox 161 on Windows 11 and Helium (Chromium-based) on Ubuntu; macOS and Google Chrome itself not tested on the board. The DuckDuckGo browser refuses access to USB ports ("Permission denied"), so there it can only run Demo and log files.
 - Phones and other browsers can read the documents and run the demo.
 
 ## Privacy

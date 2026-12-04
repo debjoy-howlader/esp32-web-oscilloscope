@@ -1,6 +1,8 @@
 // ESP32 Web Oscilloscope service worker: keeps a copy of the site so the scope works offline once installed.
-// Strategy: answer from the cache at once, and refresh the cached copy from the network in the background
-// (the next visit then shows the new version). Bump VERSION with every release so old caches are dropped.
+// Strategy: network first. Every file is checked with the server (a short "has it changed?" request) and the
+// cached copy is updated, so a new version shows on the first visit after it is published. The cache answers only
+// when the network fails or takes longer than 4 s (offline, or a very slow connection).
+// Bump VERSION with every release so old caches are dropped.
 const VERSION = 'esp32-scope-1.13.0';
 const CORE = [
   './', 'index.html', 'scope.html', 'manual.html', 'fundamentals.html', 'reference.html', 'verify.html', 'tests.html',
@@ -13,7 +15,8 @@ const CORE = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
+  // cache: 'reload' bypasses the browser's HTTP cache, so a new cache never stores files from the old version
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -26,11 +29,18 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith(caches.open(VERSION).then(async cache => {
-    const hit = await cache.match(req, { ignoreSearch: true });
-    const net = fetch(req).then(res => {
-      if (res && res.ok && res.type === 'basic') cache.put(req, res.clone());
+    // 'no-cache': always ask the server (it answers "not modified" when nothing changed); page loads cannot take options
+    const fresh = req.mode === 'navigate' ? new Request(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : new Request(req, { cache: 'no-cache' });
+    const net = fetch(fresh).then(res => {
+      // a page load must not get a "redirected" response (browsers refuse it); copy it into a plain one
+      if (res.redirected && req.mode === 'navigate') res = new Response(res.body, { status: res.status, statusText: res.statusText, headers: res.headers });
+      if (res.ok && (res.type === 'basic' || res.type === 'default')) cache.put(req, res.clone());
       return res;
-    }).catch(() => hit);
+    });
+    net.catch(() => {});   // offline: handled below
+    const res = await Promise.race([net, new Promise(r => setTimeout(r, 4000, null))]).catch(() => null);
+    if (res) return res;
+    const hit = await cache.match(req, { ignoreSearch: true });
     return hit || net;
   }));
 });
